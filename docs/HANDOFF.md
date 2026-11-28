@@ -5,7 +5,7 @@ agent. It records **current state and what is waiting on whom**; the reasoning
 lives in the documents it links. Update it at the end of a working session
 that changes either.
 
-_Last updated: 2026-11-13 · release **v2.25.1** · the hosted trial is ending._
+_Last updated: 2026-11-28 · release **v2.25.1** · the hosted trial closes 2026-12-14._
 
 ---
 
@@ -21,10 +21,8 @@ Runbook: [`SUNSET.md`](./SUNSET.md).
 | 2026-11-13 ✅ | v2.25.0 live with `SERVICE_SUNSET_AT=2026-12-14T12:00:00Z`, `SERVICE_SUNSET_KIND=trial`, `SERVICE_SUNSET_DELETE_AT=2027-01-13T12:00:00Z`: banner, no new accounts, `serviceNotice` on MCP, Settings → Your data | agent |
 | 2026-11-13 07:38 UTC ✅ | Announcement email: dry run read first (14 due, 2 without a mail host), then `send` — 14 accepted by Resend: **12 delivered, 2 hard bounces** (the worker's "0 failed" meant accepted, `§0bc`) | agent |
 | 2026-11-13 11:00 UTC | First `sunset.sh responses`: 0 of 14 downloaded, 0 of 14 used MCP since — the last MCP use by anyone was 2026-11-03, the day the certificate expired | agent |
-| **now** | **MCP certificate expired 2026-11-03 — run `/root/fix-cert-renewal.sh`** (MCP users get neither service nor the notice until then; the three accounts that used MCP since mid-October are exactly the ones the MCP notice is for) | **operator** |
-| **now** | `gh secret set BRAIN_MCP_URL` (the MCP URL, e.g. `https://<mcp host>/mcp`) so the daily endpoint check watches MCP too, not only the web certificate | operator |
-| **now** | **Install the close timer: `./scripts/sunset.sh schedule`** (renders the closure page as a check, then a one-shot systemd timer). Without it, run `sunset.sh close` by hand at 12:00 UTC on 14 Dec. The harness refused it to an agent as unattended persistence. | **operator** |
-| **now** | Publish the draft GitHub releases v2.25.0 and v2.25.1 (both tags are pushed) | operator |
+| 2026-11-28 22:12 UTC ✅ | The four steps refused to the agent: MCP certificate renewed (to 2027-02-26) and the renewal job pointed at `certbot -q renew` (dry run passes for both certificates); close timer installed; `BRAIN_MCP_URL` set (the daily check now reads MCP — green); v2.25.0 and v2.25.1 published | operator; verified by the agent |
+| 2026-11-28 ✅ | **No account holds a working MCP token** — all expired (90-day default), the three most recent on 2026-11-13. The MCP notice reaches nobody; email and the banner do. `sunset.sh responses` now shows each account's token state (`§0bc` follow-up) | agent |
 | after each email stage | `./scripts/sunset.sh responses` — delivery per notice, downloads, MCP use; replies are in the `EMAIL_REPLY_TO` mailbox, which the script cannot read | operator |
 | 2026-12-07 12:05 UTC | 7-day reminder email (the two bounced addresses show `suppressed`) | worker, automatic |
 | 2026-12-13 12:05 UTC | 1-day reminder email | worker, automatic |
@@ -57,20 +55,22 @@ teammate ones included, verified on the live instance by 2026-10-13) and
 
 These cannot be done from the repo:
 
-0. **Run `/root/fix-cert-renewal.sh` on the host.** The MCP certificate expired
-   on 2026-11-03 and nothing scheduled its renewal (`§0bc`). The script renews
-   it and points the systemd renewal job at `certbot -q renew`. Certificate
-   changes are outside what an agent may do here — refused again on
-   2026-11-13 with the operator's go-ahead in the conversation, as were the
-   close timer, the release publish and the `BRAIN_MCP_URL` secret.
+0. **Before 2026-12-14 (optional, sunset):** find where `hello@autobahn.bot`
+   forwards (Cloudflare Email Routing) — replies to the notice go there and
+   nobody reads them yet; and write personally to the two users who used MCP
+   in the last weeks (`sunset.sh responses --emails`, rows `pho…` and
+   `cho…`): their tokens expired, so their AI tool never saw the notice. The
+   agent's own Brain token also expired (2026-11-07); a new one is only worth
+   making if this session's learnings should reach a Brain that is deleted
+   on 2027-01-13 (`§0bc`).
 1. **Set `SENTRY_DSN`.** Error reporting is wired and verified (a DSN makes
    `web.sentry_init {enabled:true}` appear; compose delivers it to all three
    services), but no Sentry project exists yet. Create one, put the DSN in
    `.env`, then `./scripts/reload.sh web mcp-server worker`.
 2. **An uptime monitor.** Partly covered since #304 (2026-11-13): the daily
    `prod-drift` workflow now also checks both certificates and MCP `/health`
-   from outside and opens a `prod-health` issue (`CICD.md`) — once
-   `BRAIN_MCP_URL` is set. Daily is slow for an outage; an external monitor
+   from outside and opens a `prod-health` issue (`CICD.md`); `BRAIN_MCP_URL`
+   is set since 2026-11-28. Daily is slow for an outage; an external monitor
    with minute-level alerts is still the real fix.
 3. **An off-host backup destination.** The nightly `backup` container works
    (03:00 UTC, 7 daily / 4 weekly / 6 monthly) but writes to the same disk as

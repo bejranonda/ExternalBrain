@@ -139,8 +139,14 @@ what Resend says became of it (`delivered`, `bounced`, `suppressed`, …),
 when the account first downloaded its data after its first notice (the
 `user.data_export` audit row), and when any of its MCP tokens was last used —
 marked ✓ when that was after the notice, i.e. its AI tool has carried the
-`serviceNotice`. It ends with what needs attention: addresses that bounced,
-and accounts that were sent the email but have done neither. Addresses are
+`serviceNotice`. A `MCP TOKEN` column says whether the account still holds a
+token the MCP server accepts (`valid` / `expired` / `none`): the
+`serviceNotice` only reaches accounts with a `valid` one, so read "used MCP"
+against "can use MCP now". On the reference instance every token had expired
+by the day of the announcement (90-day default lifetime, `KNOWN_ISSUES
+§0bc`) — the MCP channel reached nobody, and the report now says so. It ends
+with what needs attention: addresses that bounced, accounts that were sent
+the email but have done neither, and accounts the MCP notice cannot reach. Addresses are
 masked unless `--emails`. Run it after each notice stage. What it cannot
 see, by design or by reach:
 
