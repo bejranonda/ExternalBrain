@@ -144,13 +144,18 @@ def main() -> int:
         return f"{stage}: {r['status'][stage]}"
 
     print("\nPer account" + ("" if show else "  (masked; --emails shows full addresses)") + "  ✓ = after the notice")
+    def downloaded_cell(r: dict) -> str:
+        if not r["exports"]:
+            return "—"
+        return r["first_export"] + (f" (×{r['exports']})" if r["exports"] > 1 else "")
+
     width = max([len(addr(r)) for r in rows] + [7])
     swidth = max([len(last_status(r)) for r in rows] + [12])
-    print(f"  {'ACCOUNT':<{width}}  {'LATEST EMAIL':<{swidth}}  {'DOWNLOADED':<18}  {'MCP TOKEN':<9}  LAST MCP USE")
+    dwidth = max([len(downloaded_cell(r)) for r in rows] + [10])
+    print(f"  {'ACCOUNT':<{width}}  {'LATEST EMAIL':<{swidth}}  {'DOWNLOADED':<{dwidth}}  {'MCP TOKEN':<9}  LAST MCP USE")
     for r in rows:
-        dl = r["first_export"] + (f" (×{r['exports']})" if r["exports"] > 1 else "") if r["exports"] else "—"
         tag = " [admin]" if r["role"] == "admin" else ""
-        print(f"  {addr(r):<{width}}  {last_status(r):<{swidth}}  {dl:<18}  {r['token']:<9}  {(r['mcp_last'] + (' ✓' if r['mcp_since'] else '')) if r['mcp_last'] else 'never'}{tag}")
+        print(f"  {addr(r):<{width}}  {last_status(r):<{swidth}}  {downloaded_cell(r):<{dwidth}}  {r['token']:<9}  {(r['mcp_last'] + (' ✓' if r['mcp_since'] else '')) if r['mcp_last'] else 'never'}{tag}")
 
     # Resend's terminal non-deliveries; "delivery_delayed" is still retrying.
     undelivered = ("bounced", "complained", "suppressed", "failed")
@@ -171,8 +176,8 @@ def main() -> int:
     lapsed = [r for r in notified if r["token"] == "expired"]
     unreachable = bool(notified) and not usable
     if unreachable:
-        print("  No notified account holds a working MCP token, so \"used MCP\" cannot rise above 0")
-        print("    and the notice in MCP responses reaches nobody; email and the banner are the channels left.")
+        print("  No notified account holds a working MCP token: \"used MCP\" cannot rise further, and none")
+        print("    of them sees the notice in MCP responses; email and the banner are their only channels.")
     elif lapsed:
         print(f"  {len(lapsed)} account(s) hold MCP tokens that have all expired; their AI never sees")
         print("    the notice in MCP responses unless they make a new one.")

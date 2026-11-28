@@ -76,6 +76,12 @@ describe("sunset responses report", () => {
     expect(out).toMatch(/used MCP \(their AI was told\)\s+1 of 4/);
     expect(out).toMatch(/can use MCP now \(valid token\)\s+1 of 4/);
     expect(out).toMatch(/ada…@example\.com\s+announce: delivered\s+2026-11-14 10:00 \(×2\)\s+valid\s+2026-11-15 09:00 ✓/);
+    // "2026-11-14 10:00 (×2)" is wider than the header; the columns after it must still line up.
+    const lines = out.split("\n");
+    const header = lines.find((l) => l.includes("MCP TOKEN")) ?? "";
+    const ada = lines.find((l) => l.includes("ada…@example.com")) ?? "";
+    expect(ada.indexOf("valid")).toBe(header.indexOf("MCP TOKEN"));
+    expect(ada.indexOf("2026-11-15")).toBe(header.indexOf("LAST MCP USE"));
     expect(out).toContain("2 account(s) hold MCP tokens that have all expired");
     expect(out).not.toContain("No notified account holds a working MCP token");
     expect(out).toContain("2026-11-14 10:00 (×2)");
@@ -99,12 +105,17 @@ describe("sunset responses report", () => {
   // of 14" was certain and told the operator nothing about the users.
   it("says so when no notified account can reach MCP at all", async () => {
     const rows = tsv([
-      ["u1", "ada@example.com", "admin", "announce:", "2026-11-13 07:38", "", "0", "2026-11-03 17:48", "expired"],
+      // Used MCP after the notice, then the token ran out: the count stays 1, it cannot rise further.
+      ["u1", "ada@example.com", "admin", "announce:", "2026-11-13 07:38", "", "0", "2026-11-14 09:00", "expired"],
       ["u2", "bob@example.org", "user", "announce:", "2026-11-13 07:38", "", "0", "", "none"],
+      // Never emailed (no mail host) but still reachable over MCP — not one of "them".
+      ["u3", "cyd@nomx.invalid", "user", "", "", "", "0", "2026-11-20 10:00", "valid"],
     ]);
     const out = await run({ SUNSET_EMAIL_PROVIDER: "disabled" }, rows);
+    expect(out).toMatch(/used MCP \(their AI was told\)\s+1 of 2/);
     expect(out).toMatch(/can use MCP now \(valid token\)\s+0 of 2/);
-    expect(out).toContain("No notified account holds a working MCP token");
+    expect(out).toContain("No notified account holds a working MCP token: \"used MCP\" cannot rise further");
+    expect(out).not.toContain("reaches nobody");
     expect(out).not.toContain("hold MCP tokens that have all expired");
   });
 
