@@ -3612,3 +3612,25 @@ outcome is recorded* before writing a query. The parts that are recorded
 nowhere you can read are part of the answer.
 
 Full instance: `KNOWN_ISSUES.md §0bc` (follow-up).
+
+## 5cm. A zero that cannot move is not an answer (2026-11-28, after v2.25.1)
+
+For two weeks the response report said "used MCP since the notice: 0 of 14",
+and it read as fourteen people who had not acted. It was not a measurement.
+Renewing the certificate removed the first lock, and the agent's own client
+then hit the second: its token had expired. A query across the instance
+found no account holding a token the server would accept — the most recent
+three had run out on the very day the announcement went out. The count could
+only be zero, and the MCP channel of the notice had reached nobody.
+
+Two habits follow. **Before reading a count as a response, check that the
+response was possible** — the precondition goes into the report beside the
+count ("can use MCP now: 0 of 14"), so the next reader sees an impossible
+zero for what it is. **After removing a blocker, test with the real client,
+end to end**: a 200 from `/health` proved the certificate, not the path a
+user takes, and the next lock was one request further along.
+
+Method: for every metric that drives a decision, name what must be true for
+it to move, and print that alongside it.
+
+Full instance: `KNOWN_ISSUES.md §0bc` (follow-up, 2026-11-28).

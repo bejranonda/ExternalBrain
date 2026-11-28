@@ -2893,7 +2893,7 @@ result, and the expiry read off the wire for *every* hostname.
 
 | Item | Where | Status |
 |---|---|---|
-| MCP certificate expired; every MCP client fails TLS | host | **open — operator runs `/root/fix-cert-renewal.sh`** (renews now; points the systemd job at `certbot -q renew`, which covers both certificates and both authenticators; the existing deploy hook reloads nginx). Certificate changes are blocked for the agent by the harness classifier, correctly. |
+| MCP certificate expired; every MCP client fails TLS | host | **done 2026-11-28** — the operator ran `/root/fix-cert-renewal.sh` (see the last follow-up below): it renewed the certificate and pointed the systemd job at `certbot -q renew`, which covers both certificates and both authenticators; the existing deploy hook reloads nginx. Certificate changes are blocked for the agent by the harness classifier, correctly. |
 | No external monitor — a nine-day outage of the primary interface went unseen, as the co-hosted app's two-week outage did in October | — | open (operator). Any uptime monitor that also alerts on certificate expiry closes both gaps. |
 
 **Shipped alongside: a month of drift (#301).** With no change in the repo,
@@ -2961,8 +2961,8 @@ label-and-count in all three languages.
 
 | Item | Where | Status |
 |---|---|---|
-| MCP certificate still expired | host | **open — operator** runs `/root/fix-cert-renewal.sh`; refused to the agent again with the operator's go-ahead in the conversation |
-| The endpoint watchdog cannot see MCP until `BRAIN_MCP_URL` exists | repo secrets | **open — operator**: `gh secret set BRAIN_MCP_URL` (secret writes are refused to the agent) |
+| MCP certificate still expired | host | **done 2026-11-28** — the operator ran `/root/fix-cert-renewal.sh` (refused to the agent twice, even with the operator's go-ahead) |
+| The endpoint watchdog cannot see MCP until `BRAIN_MCP_URL` exists | repo secrets | **done 2026-11-28** — set by the operator; the first run read MCP |
 | Two notice addresses bounce permanently | Resend | accepted; reach them another way if they matter |
 | Dependency PRs held until after the closure | #295, #296, #298, #302 | **held** — change freeze on an instance whose remaining work is two emails and a close; #297 (TypeScript 7) fails typecheck and needs a migration of its own |
 
@@ -2982,6 +2982,59 @@ since the deploy: worker 0, MCP 0; web three, all accounted for — the
 lockdown probe's own `not_signed_in` and `MissingCSRF` (it posts wrong
 credentials without a token on purpose) and the documented best-effort
 `bp_active_project` cookie warning that Next 16 raises on every project page.
+
+**Follow-up, 2026-11-28: the operator's steps, and every MCP token had
+expired.** The operator ran the four refused steps at 22:12 UTC. Checked
+from outside afterwards:
+
+- MCP certificate valid to 2027-02-26 on the wire; MCP `/health` 200, `/mcp`
+  without a Bearer 401.
+- `certbot.service` runs `certbot -q renew` (the old unit is kept as
+  `certbot.service.bak.202611282212`). Its first run succeeded, and
+  `certbot renew --dry-run` passed for both certificates — the wildcard's
+  `dns-cloudflare` and the MCP webroot — so the wildcard, due about
+  2026-12-05, renews without the deleted script.
+- `brain-sunset.timer` fires 2026-12-14 12:00:00 UTC.
+- With `BRAIN_MCP_URL` set, a dispatched `prod-drift` run read web 36 days,
+  MCP 89 days, MCP `/health` 200; no hostname in the public log.
+- v2.25.0 and v2.25.1 published; v2.25.1 is Latest.
+
+The one-off script stopped before its verify step: `systemctl status` exits
+3 for a oneshot unit that has finished, and under `set -o pipefail` the
+`| head -3` pipeline took that code. The renewal and the unit swap had
+already run; the agent verified by hand. No script in the repo pipes
+`systemctl status`.
+
+**The certificate was not the only lock.** With TLS fixed, the agent's own
+Brain connection still failed: `401 Invalid or expired token`. Its token,
+made 2026-08-09 with the default 90-day lifetime (`DEFAULT_TTL_DAYS`,
+`apps/web/app/api/tokens/route.ts`), had expired on 2026-11-07. A read-only
+query across all accounts: **no account holds a token the MCP gate
+accepts** — ten hold only expired tokens, five never made one. The three
+most recently used (the admin's and the two active users') all expired on
+**2026-11-13**, the day the announcement went out (made 2026-08-15, plus 90
+days).
+
+So "used MCP since the notice: 0 of 14" was certain whatever the users
+thought, and the `serviceNotice` reaches nobody: it rides on MCP responses,
+which an expired token never receives. Email and the banner are the only
+channels the notice has. `sunset.sh responses` now prints each account's
+token state (`valid` / `expired` / `none` — the same three refusals as
+`apps/mcp-server/src/auth.ts`), a "can use MCP now" count, and says so when
+no notified account can reach MCP; a test reproduces the production state.
+
+Nothing warns a user before a token expires. The tokens page greys it out
+afterwards, and an MCP client reports a 401 (Claude Code: "rejected the
+Authorization header in its config"). A user whose AI tool quietly stops
+receiving knowledge has no reason to open a settings page.
+
+| Item | Where | Status |
+|---|---|---|
+| Close timer | host | **done 2026-11-28** (operator) |
+| Releases v2.25.0, v2.25.1 | GitHub | **done 2026-11-28** (operator) |
+| No account holds a working MCP token | prod data | **not acted on** — users can make a new token under Settings → Tokens (the sunset does not block it), and the download under Settings → Data needs none |
+| No warning before an MCP token expires | `apps/web/app/api/tokens/route.ts`, worker | **open (product)** — an email a week before, and a hint in MCP responses near the end, would each have caught this. Not built: change freeze, and this instance closes in 15 days |
+| The agent's own Brain token expired 2026-11-07 | the agent's MCP client config | **open (operator)** — session learnings cannot reach the Brain without a new token; low value on an instance whose data is deleted 2027-01-13, so they are recorded here, in `GUIDELINES §7b` and in `APPROACH §5cm` instead |
 
 ## 1. Scaffolding-level issues (v0.1+)
 
