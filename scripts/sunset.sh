@@ -144,7 +144,9 @@ cmd_responses() {
     || die "$DB_CONTAINER is not running; after close the answers are in the final dump"
   # Read-only. One row per account: the notices it was sent for this sunset,
   # then what it did after the first one (downloads are audited by
-  # /api/me/export) and when any of its MCP tokens was last used.
+  # /api/me/export), when any of its MCP tokens was last used, and whether it
+  # still holds one the MCP gate accepts — without one, its AI never sees the
+  # serviceNotice and "used MCP" cannot move.
   local rows
   rows="$(docker exec -i "$DB_CONTAINER" psql -U "$PG_USER" -d "$PG_DB" -v ON_ERROR_STOP=1 -v sunset="$SUNSET_AT" -AtqF $'\t' <<'SQL'
 with notice as (
@@ -162,7 +164,16 @@ select u.id, u.email, u.role,
   (select count(*) from "AuditLog" a
    where a.action = 'user.data_export' and a."actorUserId" = u.id and a."createdAt" >= f.at),
   coalesce((select to_char(max(t."lastUsedAt"), 'YYYY-MM-DD HH24:MI') from "MCPToken" t
-            where t."userId" = u.id), '')
+            where t."userId" = u.id), ''),
+  -- The same three refusals as apps/mcp-server/src/auth.ts.
+  case
+    when exists (select 1 from "MCPToken" t where t."userId" = u.id and t."revokedAt" is null
+                 and (t."scheduledRevokeAt" is null or t."scheduledRevokeAt" > now())
+                 and (t."expiresAt" is null or t."expiresAt" >= now())) then 'valid'
+    when exists (select 1 from "MCPToken" t where t."userId" = u.id and t."revokedAt" is null
+                 and (t."scheduledRevokeAt" is null or t."scheduledRevokeAt" > now())) then 'expired'
+    else 'none'
+  end
 from "User" u left join first_notice f on f.uid = u.id
 where u.email not like '%@deleted.local'
 order by u."createdAt";

@@ -4,9 +4,11 @@
 Called by `scripts/sunset.sh responses`; stdlib only, read-only. sunset.sh
 queries the database and passes one tab-separated row per account on stdin:
 
-  user_id  email  role  notices  first_notice  first_export  exports  mcp_last
+  user_id  email  role  notices  first_notice  first_export  exports  mcp_last  token
 
-`notices` is `stage:messageId,...` in send order; the rest may be empty.
+`notices` is `stage:messageId,...` in send order; `token` is valid, expired or
+none — whether the account holds an MCP token the server would accept now.
+The rest may be empty.
 
 Environment:
   SUNSET_AT              ISO instant the instance closes
@@ -45,8 +47,8 @@ def parse_rows(lines: list[str]) -> list[dict]:
         line = line.rstrip("\n")
         if not line:
             continue
-        cols = (line.split("\t") + [""] * 8)[:8]
-        uid, email, role, notices, first_notice, first_export, exports, mcp_last = cols
+        cols = (line.split("\t") + [""] * 9)[:9]
+        uid, email, role, notices, first_notice, first_export, exports, mcp_last, token = cols
         sent = []
         for item in filter(None, notices.split(",")):
             stage, _, mid = item.partition(":")
@@ -60,6 +62,7 @@ def parse_rows(lines: list[str]) -> list[dict]:
             "first_export": first_export,
             "exports": int(exports or 0),
             "mcp_last": mcp_last,
+            "token": token or "none",
             # Both are "YYYY-MM-DD HH:MI" UTC, so they compare as strings.
             "mcp_since": bool(first_notice and mcp_last and mcp_last >= first_notice),
         })
@@ -128,6 +131,8 @@ def main() -> int:
     print("\nSince each account's first notice")
     print(f"  downloaded their data          {len(downloaded)} of {len(notified)}")
     print(f"  used MCP (their AI was told)   {len(mcp)} of {len(notified)}")
+    usable = [r for r in notified if r["token"] == "valid"]
+    print(f"  can use MCP now (valid token)  {len(usable)} of {len(notified)}")
 
     def addr(r: dict) -> str:
         return r["email"] if show else mask(r["email"])
@@ -141,11 +146,11 @@ def main() -> int:
     print("\nPer account" + ("" if show else "  (masked; --emails shows full addresses)") + "  ✓ = after the notice")
     width = max([len(addr(r)) for r in rows] + [7])
     swidth = max([len(last_status(r)) for r in rows] + [12])
-    print(f"  {'ACCOUNT':<{width}}  {'LATEST EMAIL':<{swidth}}  {'DOWNLOADED':<18}  LAST MCP USE")
+    print(f"  {'ACCOUNT':<{width}}  {'LATEST EMAIL':<{swidth}}  {'DOWNLOADED':<18}  {'MCP TOKEN':<9}  LAST MCP USE")
     for r in rows:
         dl = r["first_export"] + (f" (×{r['exports']})" if r["exports"] > 1 else "") if r["exports"] else "—"
         tag = " [admin]" if r["role"] == "admin" else ""
-        print(f"  {addr(r):<{width}}  {last_status(r):<{swidth}}  {dl:<18}  {(r['mcp_last'] + (' ✓' if r['mcp_since'] else '')) if r['mcp_last'] else 'never'}{tag}")
+        print(f"  {addr(r):<{width}}  {last_status(r):<{swidth}}  {dl:<18}  {r['token']:<9}  {(r['mcp_last'] + (' ✓' if r['mcp_since'] else '')) if r['mcp_last'] else 'never'}{tag}")
 
     # Resend's terminal non-deliveries; "delivery_delayed" is still retrying.
     undelivered = ("bounced", "complained", "suppressed", "failed")
@@ -162,7 +167,16 @@ def main() -> int:
         print("    the T-7d and T-1d reminders go to them automatically.")
     if delayed:
         print(f"  {len(delayed)} notice(s) still delayed at the provider; run again later.")
-    if not bounced and not quiet and not delayed:
+    # The serviceNotice rides on MCP responses, which an expired token never gets.
+    lapsed = [r for r in notified if r["token"] == "expired"]
+    unreachable = bool(notified) and not usable
+    if unreachable:
+        print("  No notified account holds a working MCP token, so \"used MCP\" cannot rise above 0")
+        print("    and the notice in MCP responses reaches nobody; email and the banner are the channels left.")
+    elif lapsed:
+        print(f"  {len(lapsed)} account(s) hold MCP tokens that have all expired; their AI never sees")
+        print("    the notice in MCP responses unless they make a new one.")
+    if not (bounced or quiet or delayed or unreachable or lapsed):
         print("  nothing")
     print(f"\nReplies go to {contact}; this report cannot see that mailbox.")
     print("Opens and clicks are not tracked (PRIVACY.md); a download is the response that counts.")
