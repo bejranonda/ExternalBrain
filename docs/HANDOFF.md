@@ -5,7 +5,7 @@ agent. It records **current state and what is waiting on whom**; the reasoning
 lives in the documents it links. Update it at the end of a working session
 that changes either.
 
-_Last updated: 2026-11-28 · release **v2.25.1** · the hosted trial closes 2026-12-14._
+_Last updated: 2026-11-30 · release **v2.25.1** · the hosted trial closes 2026-12-14._
 
 ---
 
@@ -23,6 +23,7 @@ Runbook: [`SUNSET.md`](./SUNSET.md).
 | 2026-11-13 11:00 UTC | First `sunset.sh responses`: 0 of 14 downloaded, 0 of 14 used MCP since — the last MCP use by anyone was 2026-11-03, the day the certificate expired | agent |
 | 2026-11-28 22:12 UTC ✅ | The four steps refused to the agent: MCP certificate renewed (to 2027-02-26) and the renewal job pointed at `certbot -q renew` (dry run passes for both certificates); close timer installed; `BRAIN_MCP_URL` set (the daily check now reads MCP — green); v2.25.0 and v2.25.1 published | operator; verified by the agent |
 | 2026-11-28 ✅ | **No account holds a working MCP token** — all expired (90-day default), the three most recent on 2026-11-13. The MCP notice reaches nobody; email and the banner do. `sunset.sh responses` now shows each account's token state (`§0bc` follow-up) | agent |
+| 2026-11-30 | Personal notes to the two accounts that used MCP recently (their tokens expired 11-13; what they hold, how to download) — **drafted in the operator's Gmail, not sent**: review, add a greeting particle, send | **operator** |
 | after each email stage | `./scripts/sunset.sh responses` — delivery per notice, downloads, MCP use; replies are in the `EMAIL_REPLY_TO` mailbox, which the script cannot read | operator |
 | 2026-12-07 12:05 UTC | 7-day reminder email (the two bounced addresses show `suppressed`) | worker, automatic |
 | 2026-12-13 12:05 UTC | 1-day reminder email | worker, automatic |
@@ -41,7 +42,7 @@ cancels the timer.
 | Runtime | Node 24 (`node:24-bookworm-slim`) in every image and in CI |
 | Deployed | `web` at **v2.25.1** (11:27 UTC); `mcp-server`, `worker` at v2.25.0 — v2.25.1 changes neither (live-check record in `§0bc`). Rollback: `deploy-web:rollback-v2.25.0`, `deploy-*:rollback-v2.24.0`; dumps `pre-v2.25.1-202611131108` and `pre-v2.25.0-202611130708` in the operator's backup directory; `.env.bak.pre-v2.25.0` |
 | Schema | latest migration `20261013190000_email_confirm` — v2.25.0 adds none |
-| Dependencies | `pnpm audit --prod`: 0 critical, 0 high. **Change freeze until the closure:** Dependabot #295 (dev group), #296 (mermaid 12), #298 (vitest 5) and #302 (production group: pg-boss 12.18→12.38, Prisma 7.10, React 19.3) wait until after 2026-12-14 — the instance's remaining work is two reminder emails and a close, and pg-boss runs the worker that sends them. Take #302 with #295 (Prisma client and CLI move together). #297 (TypeScript 7) fails typecheck and needs its own migration. #293 (Actions) is CI-only and merged. A security advisory overrides the freeze. |
+| Dependencies | `pnpm audit --prod` (2026-11-30): 0 critical, **1 high** — `effect` ≤3.22.0 ReDoS (GHSA-7589-6fvf-x4pw) via `prisma` → `@prisma/config`, the CLI's config loader. Not reachable at runtime: the generated client imports only `@prisma/client-runtime-utils`, `@prisma/debug` and Node built-ins, no app code imports `effect`, and the web bundle does not contain it — so it does not override the freeze. **Change freeze until the closure:** Dependabot #295 (dev group), #296 (mermaid 12), #298 (vitest 5) and #302 (production group: pg-boss 12.18→12.38, Prisma 7.10, React 19.3) wait until after 2026-12-14 — the instance's remaining work is two reminder emails and a close, and pg-boss runs the worker that sends them. Take #302 with #295 (Prisma client and CLI move together). #297 (TypeScript 7) fails typecheck and needs its own migration. #293 (Actions) is CI-only and merged. A security advisory overrides the freeze. |
 | CI | 8 checks, all required ones green on `main`. CodeRabbit is advisory (`AGENTS.md`). |
 
 What each release fixed, and how it was verified on the live instance:

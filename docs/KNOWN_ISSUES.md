@@ -3036,6 +3036,14 @@ receiving knowledge has no reason to open a settings page.
 | No warning before an MCP token expires | `apps/web/app/api/tokens/route.ts`, worker | **open (product)** — an email a week before, and a hint in MCP responses near the end, would each have caught this. Not built: change freeze, and this instance closes in 15 days |
 | The agent's own Brain token expired 2026-11-07 | the agent's MCP client config | **open (operator)** — session learnings cannot reach the Brain without a new token; low value on an instance whose data is deleted 2027-01-13, so they are recorded here, in `GUIDELINES §7b` and in `APPROACH §5cm` instead |
 
+**2026-11-30.** `prod-drift` opened #307 ("production is behind main") for
+#306, whose only change under `apps/` was a test file. Production never runs
+tests, so a deploy would have changed nothing; the drift filter now exempts
+`*.test.*`, `*.spec.*`, `__tests__/` and `apps/web/e2e/` (no app code imports
+them), verified both ways against history (`CICD.md`). Personal notes to the
+two accounts that had used MCP recently were drafted in the operator's
+mailbox for them to review and send; the agent sends nothing to users.
+
 ## 1. Scaffolding-level issues (v0.1+)
 
 The scaffolding has been substantially wired in the GUI↔backend pass (2026-04-21). Known remaining gaps:
