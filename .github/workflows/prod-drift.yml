@@ -102,7 +102,7 @@ jobs:
             echo "state=in_sync" >> "$GITHUB_OUTPUT"
             echo "In sync: deployed=$DEPLOYED main=$MAIN"
           elif git rev-parse -q --verify "$DEPLOYED^{commit}" >/dev/null 2>&1 \
-            && [ -z "$(git diff --name-only "$DEPLOYED"..origin/main -- . | grep -vE '^(docs/|REBUILD/|\.github/|scripts/|deploy/sunset/|packages/core/generation-uplift/|[^/]+\.md$|\.env\.example$)')" ]; then
+            && [ -z "$(git diff --name-only "$DEPLOYED"..origin/main -- . | grep -vE '^(docs/|REBUILD/|\.github/|scripts/|deploy/sunset/|packages/core/generation-uplift/|apps/web/e2e/|[^/]+\.md$|\.env\.example$)|\.(test|spec)\.(ts|tsx|mjs|js)$|/__tests__/')" ]; then
             # Not-app-served drift (#140 false-positive class): every file between
             # the deployed build and main is something production never runs, so
             # nothing merged is missing from prod. Treated as in-sync so the issue
@@ -129,6 +129,14 @@ jobs:
             #       The Dockerfile COPYs only packages/, apps/, scripts/ and
             #       docs/tutorials/, and no runtime image has a deploy/ directory
             #       (checked 2026-11-13).
+            #   tests — *.test.*, *.spec.*, __tests__/, apps/web/e2e/ — run by
+            #       vitest and Playwright, never by a server: no app code imports
+            #       them (checked 2026-11-30). Added after #306 changed only a
+            #       test under apps/web/ next to operator tooling and opened a
+            #       drift issue (#307) for a deploy that would change nothing.
+            #       Verified both ways: v2.25.1..28cfb68 filters to empty, while
+            #       v2.25.0..v2.25.1 still reports its one real change
+            #       (apps/web/lib/brain/i18n-dict.ts).
             # Added 2026-07-31 after #176: v2.4.0 was a docs + benchmark release
             # that correctly wasn't deployed, but .env.example and the
             # generation-uplift/ artifacts survived the old filter and opened a

@@ -66,7 +66,10 @@ exempt** (v1.14.0): when every file between the deployed build and `main`
 matches `docs/`, `REBUILD/`, or a root `*.md`, the state counts as in-sync —
 GitHub serves those from the repo, so nothing merged is missing from
 production, and a watchdog that cries over documentation trains you to
-ignore it. Forks without a `BRAIN_DEPLOY_URL` secret skip it green.
+ignore it. The same holds for operator tooling run from the checkout
+(`scripts/`, `deploy/sunset/`) and for tests (`*.test.*`, `*.spec.*`,
+`__tests__/`, `apps/web/e2e/`, since 2026-11-30) — the full list and why
+each is safe is in the workflow's comment. Forks without a `BRAIN_DEPLOY_URL` secret skip it green.
 >
 > **Resolved:** `BRAIN_DEPLOY_URL` once pointed at the dev host
 > ([`KNOWN_ISSUES §0al`](./KNOWN_ISSUES.md)). The job now refuses to report
