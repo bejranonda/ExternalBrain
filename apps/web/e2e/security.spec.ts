@@ -123,12 +123,12 @@ test.describe("security posture — negative path", () => {
 
   // Both MCP transport tests are gated on E2E_MCP_URL. Skipping is loud in
   // the Playwright report; the previous silent pass against a 404 was not.
-  test.skip(
-    !MCP_URL,
-    "E2E_MCP_URL not set — the MCP transport was NOT exercised by this run",
-  );
+  // Per test, not per block: a block-level skip also dropped the sign-in
+  // redirect tests below whenever MCP was not running (found 2026-12-01).
+  const MCP_SKIP = "E2E_MCP_URL not set — the MCP transport was NOT exercised by this run";
 
   test("MCP HTTP transport refuses an unauthenticated call", async () => {
+    test.skip(!MCP_URL, MCP_SKIP);
     const ctx = await pwRequest.newContext();
     try {
       const res = await ctx.post(`${MCP_URL}/mcp`, {
@@ -153,6 +153,7 @@ test.describe("security posture — negative path", () => {
   // entirely. `initialize` is the method that actually allocates a session,
   // so it is the one that has to refuse an unknown token.
   test("MCP HTTP transport refuses `initialize` with a bogus Bearer token", async () => {
+    test.skip(!MCP_URL, MCP_SKIP);
     const ctx = await pwRequest.newContext();
     try {
       const res = await ctx.post(`${MCP_URL}/mcp`, {
@@ -204,6 +205,33 @@ test.describe("security posture — negative path", () => {
     await page.waitForLoadState("networkidle");
     expect(page.url()).toContain("/signin");
     await expect(page.getByText("HTTP 401")).toHaveCount(0);
+  });
+
+  // Every sunset notice email links /settings/data. The settings layout used
+  // to hard-code callbackUrl=/settings/tokens because a layout cannot see the
+  // requested path; proxy.ts now hands it over (KNOWN_ISSUES §0bc).
+  test("anonymous visitor to /settings/data is sent to sign-in carrying that page", async ({
+    page,
+  }) => {
+    await page.goto("/settings/data");
+    await page.waitForURL(/\/signin/);
+    expect(new URL(page.url()).searchParams.get("callbackUrl")).toBe("/settings/data");
+  });
+
+  test("signing in from an emailed /settings/data link lands on /settings/data", async ({
+    page,
+  }) => {
+    test.skip(
+      !process.env["E2E_ADMIN_PASSWORD"],
+      "Authenticated spec — set E2E_ADMIN_PASSWORD (see e2e/auth.setup.ts).",
+    );
+    await page.goto("/settings/data");
+    await page.waitForURL(/\/signin/);
+    await page.fill('input[name="username"]', process.env["E2E_ADMIN_USERNAME"] ?? process.env["ADMIN_USERNAME"] ?? "");
+    await page.fill('input[name="password"]', process.env["E2E_ADMIN_PASSWORD"] ?? "");
+    await page.getByRole("button", { name: /^sign in$/i }).click();
+    await page.waitForURL((url) => url.pathname === "/settings/data", { timeout: 20_000 });
+    await expect(page.locator('a[href^="/api/me/export"]').first()).toBeVisible();
   });
 
   test("sign-in with a backslash callbackUrl does not redirect off-origin (CodeRabbit finding, PR #164)", async ({

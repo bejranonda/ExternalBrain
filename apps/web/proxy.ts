@@ -1,5 +1,7 @@
 /**
  * Rate-limit proxy (Next.js 16 renamed `middleware.ts` → `proxy.ts`) for `/api/*`.
+ * It also runs for `/settings/*`, only to pass the requested path to the
+ * settings layout (`lib/brain/settings-return.ts`) — no rate limit there.
  *
  * Store selection:
  *   - `REDIS_URL` set → Redis-backed store (multi-replica safe). Wave 2.
@@ -18,8 +20,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { rateLimitCheck, type Limit } from "@brain/core";
 import { getRateLimitStore } from "@/lib/brain/rate-limit-store";
 import { clientIpFrom } from "@/lib/brain/client-ip";
+import { REQUESTED_PATH_HEADER } from "@/lib/brain/settings-return";
 
-export const config = { matcher: ["/api/:path*"] };
+export const config = { matcher: ["/api/:path*", "/settings/:path*"] };
 
 function envInt(name: string, fallback: number): number {
   const v = process.env[name];
@@ -56,7 +59,12 @@ function clientKey(req: NextRequest): string {
 
 export default async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  if (!pathname.startsWith("/api/")) return NextResponse.next();
+  if (!pathname.startsWith("/api/")) {
+    // `set`, not append: a value the client sent under this name is replaced.
+    const headers = new Headers(req.headers);
+    headers.set(REQUESTED_PATH_HEADER, pathname);
+    return NextResponse.next({ request: { headers } });
+  }
   if (
     pathname === "/api/me" ||
     pathname === "/api/healthz" ||
