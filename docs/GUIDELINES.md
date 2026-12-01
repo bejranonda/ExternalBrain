@@ -209,6 +209,11 @@ So, for any test guarding a security boundary:
   loudly when it is unset. A default that silently resolves to a different
   process is the worst case: the request succeeds, returns *something*, and a
   range assertion accepts it.
+- **Scope a skip to the tests that need what is missing.** A `test.skip(cond)`
+  at `describe` level skips every test in the block, including the ones that
+  never touch it. `security.spec.ts`'s `E2E_MCP_URL` gate sat on the block, so
+  any run without MCP also dropped the sign-in redirect tests beside the MCP
+  ones (found 2026-12-01; the skip now sits in the two MCP tests).
 
 The second half of that rule has its own worked example, found the same day and
 worse than the first. `security.spec.ts` resolved its MCP endpoint as

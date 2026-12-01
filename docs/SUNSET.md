@@ -54,7 +54,9 @@ refuses to run without one.
 - Registration is closed on every path (email + password, voucher, GitHub
   first sign-in, invite sign-up). Existing accounts work as before.
 - Settings → Your data: download as JSON (complete) or Markdown (rules), and
-  import a JSON export (the target for people who self-host).
+  import a JSON export (the target for people who self-host). Every email
+  links straight to it (`/settings/data`). A reader who is signed out is
+  returned there after signing in; before v2.25.2 they landed on Tokens.
 
 **Emails** — the worker job `service.sunset_notices` runs hourly (at :05) and
 once at boot. Each account gets at most one email per stage:
