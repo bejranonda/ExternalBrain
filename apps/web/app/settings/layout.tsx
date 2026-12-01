@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth, anySignInConfigured, devAuthAllowed } from "@/auth";
 import { getServerT } from "@/lib/brain/i18n-server";
+import { REQUESTED_PATH_HEADER, settingsSignInHref } from "@/lib/brain/settings-return";
 
 export const dynamic = "force-dynamic";
 
@@ -29,11 +31,12 @@ export default async function SettingsLayout({
   if (anySignInConfigured()) {
     const session = await auth();
     const userId = (session as { userId?: string } | null)?.userId;
-    // Known imprecision: layouts don't see the requested sub-path, so this
-    // always bounces back to /settings/tokens rather than the specific page
-    // (e.g. /settings/org) the visitor tried to reach — one extra click,
-    // not a broken state.
-    if (!userId) redirect("/signin?callbackUrl=/settings/tokens");
+    // Layouts don't see the requested sub-path; proxy.ts hands it over so
+    // sign-in returns to the page the visitor asked for (an emailed
+    // /settings/data link, not Tokens).
+    if (!userId) {
+      redirect(settingsSignInHref((await headers()).get(REQUESTED_PATH_HEADER)));
+    }
   } else if (!devAuthAllowed()) {
     redirect("/signin?error=auth_not_configured");
   }
