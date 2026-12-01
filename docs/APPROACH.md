@@ -3634,3 +3634,26 @@ Method: for every metric that drives a decision, name what must be true for
 it to move, and print that alongside it.
 
 Full instance: `KNOWN_ISSUES.md §0bc` (follow-up, 2026-11-28).
+
+## 5cn. A known shortcut is priced by who arrives there (2026-12-01, v2.25.2)
+
+The settings layout carried an honest comment: a signed-out visitor always
+returns to Tokens after sign-in, "one extra click, not a broken state". When
+it was written (2026-07) that was the right price. The only ways into a
+settings page were the app's own links, followed by people already signed in.
+v2.25.0 changed the price without touching the line. Every sunset email now
+links `/settings/data`, its reader has most likely been away for weeks and is
+signed out, and the extra click lands on the one step the email exists for.
+Nobody re-read the comment, because nothing near it changed.
+
+No test caught it, because each piece was right by its own tests: the email
+link, the guard and the sign-in redirect. It was found by opening the emailed
+link as its recipient would, signed out in a fresh browser, before two
+personal notes went out with the same link.
+
+Method: when a new flow starts sending people to an existing URL (an email, a
+banner, a doc, a printed link), open that URL the way they will (signed out,
+on a phone) and re-read every "known imprecision" on the path. The cost of a
+shortcut depends on who arrives there, and that changes without a diff.
+
+Full instance: `KNOWN_ISSUES.md §0bc` (2026-12-01, v2.25.2).

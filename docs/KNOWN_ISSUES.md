@@ -3070,7 +3070,66 @@ sending:
 | Item | Where | Status |
 |---|---|---|
 | Personal notes to the two recent MCP users | operator's Gmail | **sent 2026-12-01** (agent, at the operator's request) |
-| `/settings/data` → sign-in → `/settings/tokens` | `apps/web/app/settings/layout.tsx` (`proxy.ts` matches only `/api/*`, so it cannot pass the path today) | **open** — a web-only fix (pass the requested path to the layout, keep `safeRedirect`); worth it before the 2026-12-07 reminder only with a backup, rollback tag and live sign-in check, otherwise after the closure |
+| `/settings/data` → sign-in → `/settings/tokens` | `apps/web/app/settings/layout.tsx`, `proxy.ts`, `lib/brain/settings-return.ts` | **fixed in v2.25.2** (#310, live 2026-12-01 17:15 UTC, before the 12-07 reminder) |
+
+**v2.25.2 (2026-12-01, the operator: "Release, Validate").**
+
+- **The fix.** `proxy.ts` now also matches `/settings/:path*`. There it does
+  only one thing: it forwards the pathname in `x-brain-requested-path`, using
+  `set` so a value the client sent is replaced. There is no rate limit on
+  those paths. The settings layout reads the header back through
+  `settingsSignInHref`. That function accepts only plain settings paths
+  (`^/settings(/[a-z0-9-]+)*/?$`) and falls back to `/settings/tokens`, so no
+  query, `..`, `//` or backslash can reach the callback. The sign-in page's
+  `safeRedirect` still applies after that. No settings page uses a server
+  action; their writes go to `/api/*`, which the proxy handled before.
+- **How it was checked.**
+  - Unit tests: 4 new. The two proxy tests fail against the old `proxy.ts`.
+  - CI: two new e2e tests in `security.spec.ts`, which ran and passed in
+    `authed surfaces e2e`.
+  - The production image against a scratch database, then the live site with
+    a throwaway `.invalid` account, 20/20 checks each time:
+    - signed out, `/settings/data` → sign-in → `/settings/data` on desktop and
+      on a 390 px phone;
+    - `/settings/org` and `/settings/tokens` return to themselves, and
+      `/settings` → Tokens;
+    - a spoofed header is replaced;
+    - `/api/*` still carries `x-ratelimit-limit` and `/settings/*` does not.
+  - On the live site, "Download JSON" was clicked and returned a valid
+    `external-brain-export` for that user.
+  - The account's six rows, including the `user.data_export` audit row that
+    `sunset.sh responses` would have counted as a download, were deleted by id
+    afterwards.
+  - `verify-lockdown` PASS; no error-level log lines on any service.
+  - Rollback: `deploy-web:rollback-v2.25.1`, dump `pre-v2.25.2-202612011706`.
+- **Found on the way: a block-level skip.** `security.spec.ts` gated its MCP
+  tests with `test.skip(!E2E_MCP_URL)` at `describe` level, which also skipped
+  the sign-in redirect tests in the same block whenever MCP was not running.
+  CI sets the variable, so CI lost nothing; a local run against the web app
+  alone did. The skip now sits in the two MCP tests (`GUIDELINES §4`).
+- **cross-spawn, critical (GHSA-ghv9-86vm-4v8m, published 2026-12-01).**
+  - The flaw is command injection on Windows when cross-spawn runs a batch file
+    through `cmd.exe`. It reaches the tree through the Prisma CLI and the MCP
+    SDK, and it turned `dependency audit (critical, prod only)` red on every
+    PR. That check is not required, but while it is red a second critical
+    advisory cannot change its colour.
+  - Taken under the change freeze as `pnpm.overrides`
+    `cross-spawn@>=7.0.0 <7.1.0 → ^7.1.2`. 7.1.2 was 3 days old, so the 7.0.6
+    → 7.1.2 tarballs were diffed first:
+    - every parse change is behind `if (!isWin)`;
+    - `readShebang` now closes its file descriptor in `finally`;
+    - no new dependencies, no install scripts;
+    - the lockfile integrity matches the reviewed tarball.
+  - `prisma migrate status` runs. The web image carries it. The worker and
+    mcp-server keep 7.0.6 until the post-closure dependency batch; the issue
+    cannot occur on their Linux images.
+- **Noise worth knowing when reading logs after a deploy.** Grep for
+  `"level":"error"`, not the word "error". These lines are expected:
+  - `MissingCSRF` is `verify-lockdown`'s deliberate wrong-password POST;
+  - `not_signed_in` warnings come from anonymous `/api/knowledge` probes;
+  - `page-org-project` warns "Cookies can only be modified…" on every project
+    page a signed-in user opens. That one is a best-effort cookie write from a
+    Server Component, caught on purpose since 2026-08.
 
 ## 1. Scaffolding-level issues (v0.1+)
 

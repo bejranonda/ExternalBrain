@@ -5,7 +5,7 @@ agent. It records **current state and what is waiting on whom**; the reasoning
 lives in the documents it links. Update it at the end of a working session
 that changes either.
 
-_Last updated: 2026-12-01 · release **v2.25.1** · the hosted trial closes 2026-12-14._
+_Last updated: 2026-12-01 · release **v2.25.2** · the hosted trial closes 2026-12-14._
 
 ---
 
@@ -24,6 +24,7 @@ Runbook: [`SUNSET.md`](./SUNSET.md).
 | 2026-11-28 22:12 UTC ✅ | The four steps refused to the agent: MCP certificate renewed (to 2027-02-26) and the renewal job pointed at `certbot -q renew` (dry run passes for both certificates); close timer installed; `BRAIN_MCP_URL` set (the daily check now reads MCP — green); v2.25.0 and v2.25.1 published | operator; verified by the agent |
 | 2026-11-28 ✅ | **No account holds a working MCP token** — all expired (90-day default), the three most recent on 2026-11-13. The MCP notice reaches nobody; email and the banner do. `sunset.sh responses` now shows each account's token state (`§0bc` follow-up) | agent |
 | 2026-12-01 06:31 UTC ✅ | Personal notes to the two accounts that used MCP recently (their tokens expired 11-13; what they hold, how to download) — sent from the operator's Gmail at the operator's request; links written without `https://`, because the Gmail connector rewrites them into redirects that expire in 24 h (`§0bc`) | agent |
+| 2026-12-01 17:15 UTC ✅ | **v2.25.2 live (web only).** A signed-out click on an emailed `/settings/data` link now returns to `/settings/data` after sign-in instead of Tokens, before the 12-07 reminder. Checked on the live site with a throwaway account, down to "Download JSON" (`§0bc`) | agent |
 | after each email stage | `./scripts/sunset.sh responses` — delivery per notice, downloads, MCP use; replies are in the `EMAIL_REPLY_TO` mailbox, which the script cannot read | operator |
 | 2026-12-07 12:05 UTC | 7-day reminder email (the two bounced addresses show `suppressed`) | worker, automatic |
 | 2026-12-13 12:05 UTC | 1-day reminder email | worker, automatic |
@@ -38,11 +39,11 @@ cancels the timer.
 
 | | |
 |---|---|
-| Released | **v2.25.1** (2026-11-13): `sunset.sh responses` (follow the users' response), a certificates-and-MCP job in `prod-drift`, the import result reworded (`§0bc` follow-up). **v2.25.0** (2026-11-13): service sunset — banner, closed signups, `serviceNotice` on every MCP response, notice emails, Settings → Your data (export + import), `scripts/sunset.sh` closure tooling (`§0bc`). v2.24.0 (2026-10-13): signup confirmation, CI coverage (`§0bb`). |
+| Released | **v2.25.2** (2026-12-01): sign-in from a `/settings/*` link returns to that page; cross-spawn override (`§0bc`). **v2.25.1** (2026-11-13): `sunset.sh responses` (follow the users' response), a certificates-and-MCP job in `prod-drift`, the import result reworded (`§0bc` follow-up). **v2.25.0** (2026-11-13): service sunset — banner, closed signups, `serviceNotice` on every MCP response, notice emails, Settings → Your data (export + import), `scripts/sunset.sh` closure tooling (`§0bc`). v2.24.0 (2026-10-13): signup confirmation, CI coverage (`§0bb`). |
 | Runtime | Node 24 (`node:24-bookworm-slim`) in every image and in CI |
-| Deployed | `web` at **v2.25.1** (11:27 UTC); `mcp-server`, `worker` at v2.25.0 — v2.25.1 changes neither (live-check record in `§0bc`). Rollback: `deploy-web:rollback-v2.25.0`, `deploy-*:rollback-v2.24.0`; dumps `pre-v2.25.1-202611131108` and `pre-v2.25.0-202611130708` in the operator's backup directory; `.env.bak.pre-v2.25.0` |
+| Deployed | `web` at **v2.25.2** (2026-12-01 17:15 UTC); `mcp-server`, `worker` at v2.25.0. v2.25.1 and v2.25.2 change neither, apart from the lockfile (live-check record in `§0bc`). Rollback: `deploy-web:rollback-v2.25.1`, `deploy-web:rollback-v2.25.0`, `deploy-*:rollback-v2.24.0`; dumps `pre-v2.25.2-202612011706`, `pre-v2.25.1-202611131108` and `pre-v2.25.0-202611130708` in the operator's backup directory; `.env.bak.pre-v2.25.0` |
 | Schema | latest migration `20261013190000_email_confirm` — v2.25.0 adds none |
-| Dependencies | `pnpm audit --prod` (2026-11-30): 0 critical, **1 high** — `effect` ≤3.22.0 ReDoS (GHSA-7589-6fvf-x4pw) via `prisma` → `@prisma/config`, the CLI's config loader. Not reachable at runtime: the generated client imports only `@prisma/client-runtime-utils`, `@prisma/debug` and Node built-ins, no app code imports `effect`, and the web bundle does not contain it — so it does not override the freeze. **Change freeze until the closure:** Dependabot #295 (dev group), #296 (mermaid 12), #298 (vitest 5) and #302 (production group: pg-boss 12.18→12.38, Prisma 7.10, React 19.3) wait until after 2026-12-14 — the instance's remaining work is two reminder emails and a close, and pg-boss runs the worker that sends them. Take #302 with #295 (Prisma client and CLI move together). #297 (TypeScript 7) fails typecheck and needs its own migration. #293 (Actions) is CI-only and merged. A security advisory overrides the freeze. |
+| Dependencies | `pnpm audit --prod` (2026-12-01): **0 critical**. cross-spawn (GHSA-ghv9-86vm-4v8m, critical, Windows-only) was overridden to 7.1.2 under the freeze after a diff review. The web image has it; worker and mcp-server get it with the post-closure batch (`§0bc`). **1 high** — `effect` ≤3.22.0 ReDoS (GHSA-7589-6fvf-x4pw) via `prisma` → `@prisma/config`, the CLI's config loader. Not reachable at runtime: the generated client imports only `@prisma/client-runtime-utils`, `@prisma/debug` and Node built-ins, no app code imports `effect`, and the web bundle does not contain it — so it does not override the freeze. **Change freeze until the closure:** Dependabot #295 (dev group), #296 (mermaid 12), #298 (vitest 5) and #302 (production group: pg-boss 12.18→12.38, Prisma 7.10, React 19.3) wait until after 2026-12-14 — the instance's remaining work is two reminder emails and a close, and pg-boss runs the worker that sends them. Take #302 with #295 (Prisma client and CLI move together). #297 (TypeScript 7) fails typecheck and needs its own migration. #293 (Actions) is CI-only and merged. A security advisory overrides the freeze. |
 | CI | 8 checks, all required ones green on `main`. CodeRabbit is advisory (`AGENTS.md`). |
 
 What each release fixed, and how it was verified on the live instance:
@@ -86,7 +87,6 @@ valid certificate for as long as it is served (item 0).
 
 | Item | Why | Where tracked |
 |---|---|---|
-| A signed-out click on an emailed `/settings/data` link lands on Tokens after sign-in | the settings layout hard-codes `callbackUrl=/settings/tokens`; every notice email links `/settings/data`. The banner there still links the download. Web-only fix; before 2026-12-07 only with the full deploy routine | `§0bc` (2026-12-01) |
 | Native-speaker pass over the new TH/DE strings | v2.24.0 translated onboarding, tokens, settings and errors with AI-written copy; v2.25.0 adds the sunset banner, notice email, Your data page and closure page | `§1` (i18n row), `§0bc` |
 | How MCP clients display the closure server's 410 JSON-RPC error | untested per client | `§0bc` |
 | Require `AUTH_URL` for every emailed link | forgot-password and invite links still fall back to the request host when it is unset (production sets it) | `§0bb` |
@@ -143,5 +143,5 @@ docker compose -f deploy/docker-compose.yml --env-file .env up -d --no-build --f
 - [`AGENTS.md`](../AGENTS.md) — house rules and the Brain memory loop
 - [`SUNSET.md`](./SUNSET.md) — closing an instance: the runbook this trial follows
 - [`KNOWN_ISSUES.md`](./KNOWN_ISSUES.md) — every tracked risk, newest at `§0bc`
-- [`APPROACH.md`](./APPROACH.md) — why the methods are what they are (`§5ck` is the latest: tell people where they are; check what you relied on)
+- [`APPROACH.md`](./APPROACH.md) — why the methods are what they are (`§5cn` is the latest: a known shortcut is priced by who arrives there)
 - [`GUIDELINES.md`](./GUIDELINES.md) — the rules those lessons became
