@@ -3044,6 +3044,34 @@ them), verified both ways against history (`CICD.md`). Personal notes to the
 two accounts that had used MCP recently were drafted in the operator's
 mailbox for them to review and send; the agent sends nothing to users.
 
+**2026-12-01.** At the operator's request the agent sent the two notes from
+the operator's Gmail (06:31 UTC; no bounce). Two things surfaced before
+sending:
+
+- **The Gmail connector rewrites every link it can recognise** into
+  `https://www.google.com/url?q=…&ust=…`, in the stored message itself, both
+  the plain and the HTML part, `<a href>` included. `ust` is a timestamp 24
+  hours after the write; past it, Google shows a "Redirect notice" page
+  instead of following the link, which reads like phishing. The drafts of
+  11-30 carried such links. Addresses written without a scheme on a TLD the
+  linkifier does not know (`brain.autobahn.bot/settings/data`) pass through
+  unchanged; `github.com/…` does not, so the guide is named in words. The
+  stored copy was read back (raw MIME) before each send.
+- **A signed-out click on `/settings/data` lands on Tokens after sign-in.**
+  `apps/web/app/settings/layout.tsx` sends every signed-out visitor to
+  `/signin?callbackUrl=/settings/tokens`, because a layout cannot see the
+  requested sub-path. Every notice email links `/settings/data`
+  (`email-templates.ts`, `sunset.ts`), the 7-day and 1-day reminders
+  included. Not broken — the sunset banner on the Tokens page links the
+  download — but the user who clicked "download your data" is shown
+  something else first. The personal notes say "sign in, then open
+  …/settings/data" instead.
+
+| Item | Where | Status |
+|---|---|---|
+| Personal notes to the two recent MCP users | operator's Gmail | **sent 2026-12-01** (agent, at the operator's request) |
+| `/settings/data` → sign-in → `/settings/tokens` | `apps/web/app/settings/layout.tsx` (`proxy.ts` matches only `/api/*`, so it cannot pass the path today) | **open** — a web-only fix (pass the requested path to the layout, keep `safeRedirect`); worth it before the 2026-12-07 reminder only with a backup, rollback tag and live sign-in check, otherwise after the closure |
+
 ## 1. Scaffolding-level issues (v0.1+)
 
 The scaffolding has been substantially wired in the GUI↔backend pass (2026-04-21). Known remaining gaps:
