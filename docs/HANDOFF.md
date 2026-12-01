@@ -5,7 +5,7 @@ agent. It records **current state and what is waiting on whom**; the reasoning
 lives in the documents it links. Update it at the end of a working session
 that changes either.
 
-_Last updated: 2026-11-30 · release **v2.25.1** · the hosted trial closes 2026-12-14._
+_Last updated: 2026-12-01 · release **v2.25.1** · the hosted trial closes 2026-12-14._
 
 ---
 
@@ -23,7 +23,7 @@ Runbook: [`SUNSET.md`](./SUNSET.md).
 | 2026-11-13 11:00 UTC | First `sunset.sh responses`: 0 of 14 downloaded, 0 of 14 used MCP since — the last MCP use by anyone was 2026-11-03, the day the certificate expired | agent |
 | 2026-11-28 22:12 UTC ✅ | The four steps refused to the agent: MCP certificate renewed (to 2027-02-26) and the renewal job pointed at `certbot -q renew` (dry run passes for both certificates); close timer installed; `BRAIN_MCP_URL` set (the daily check now reads MCP — green); v2.25.0 and v2.25.1 published | operator; verified by the agent |
 | 2026-11-28 ✅ | **No account holds a working MCP token** — all expired (90-day default), the three most recent on 2026-11-13. The MCP notice reaches nobody; email and the banner do. `sunset.sh responses` now shows each account's token state (`§0bc` follow-up) | agent |
-| 2026-11-30 | Personal notes to the two accounts that used MCP recently (their tokens expired 11-13; what they hold, how to download) — **drafted in the operator's Gmail, not sent**: review, add a greeting particle, send | **operator** |
+| 2026-12-01 06:31 UTC ✅ | Personal notes to the two accounts that used MCP recently (their tokens expired 11-13; what they hold, how to download) — sent from the operator's Gmail at the operator's request; links written without `https://`, because the Gmail connector rewrites them into redirects that expire in 24 h (`§0bc`) | agent |
 | after each email stage | `./scripts/sunset.sh responses` — delivery per notice, downloads, MCP use; replies are in the `EMAIL_REPLY_TO` mailbox, which the script cannot read | operator |
 | 2026-12-07 12:05 UTC | 7-day reminder email (the two bounced addresses show `suppressed`) | worker, automatic |
 | 2026-12-13 12:05 UTC | 1-day reminder email | worker, automatic |
@@ -58,9 +58,8 @@ These cannot be done from the repo:
 
 0. **Before 2026-12-14 (optional, sunset):** find where `hello@autobahn.bot`
    forwards (Cloudflare Email Routing) — replies to the notice go there and
-   nobody reads them yet; and write personally to the two users who used MCP
-   in the last weeks (`sunset.sh responses --emails`, rows `pho…` and
-   `cho…`): their tokens expired, so their AI tool never saw the notice. The
+   nobody reads them yet. (Replies to the two personal notes of 2026-12-01
+   come to the operator's Gmail.) The
    agent's own Brain token also expired (2026-11-07); a new one is only worth
    making if this session's learnings should reach a Brain that is deleted
    on 2027-01-13 (`§0bc`).
@@ -87,6 +86,7 @@ valid certificate for as long as it is served (item 0).
 
 | Item | Why | Where tracked |
 |---|---|---|
+| A signed-out click on an emailed `/settings/data` link lands on Tokens after sign-in | the settings layout hard-codes `callbackUrl=/settings/tokens`; every notice email links `/settings/data`. The banner there still links the download. Web-only fix; before 2026-12-07 only with the full deploy routine | `§0bc` (2026-12-01) |
 | Native-speaker pass over the new TH/DE strings | v2.24.0 translated onboarding, tokens, settings and errors with AI-written copy; v2.25.0 adds the sunset banner, notice email, Your data page and closure page | `§1` (i18n row), `§0bc` |
 | How MCP clients display the closure server's 410 JSON-RPC error | untested per client | `§0bc` |
 | Require `AUTH_URL` for every emailed link | forgot-password and invite links still fall back to the request host when it is unset (production sets it) | `§0bb` |
