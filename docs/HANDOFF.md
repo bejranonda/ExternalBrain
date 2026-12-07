@@ -5,7 +5,7 @@ agent. It records **current state and what is waiting on whom**; the reasoning
 lives in the documents it links. Update it at the end of a working session
 that changes either.
 
-_Last updated: 2026-12-01 · release **v2.25.2** · the hosted trial closes 2026-12-14._
+_Last updated: 2026-12-07 · release **v2.25.2** · the hosted trial closes 2026-12-14._
 
 ---
 
@@ -26,8 +26,9 @@ Runbook: [`SUNSET.md`](./SUNSET.md).
 | 2026-12-01 06:31 UTC ✅ | Personal notes to the two accounts that used MCP recently (their tokens expired 11-13; what they hold, how to download) — sent from the operator's Gmail at the operator's request; links written without `https://`, because the Gmail connector rewrites them into redirects that expire in 24 h (`§0bc`) | agent |
 | 2026-12-01 17:15 UTC ✅ | **v2.25.2 live (web only).** A signed-out click on an emailed `/settings/data` link now returns to `/settings/data` after sign-in instead of Tokens, before the 12-07 reminder. Checked on the live site with a throwaway account, down to "Download JSON" (`§0bc`) | agent |
 | after each email stage | `./scripts/sunset.sh responses` — delivery per notice, downloads, MCP use; replies are in the `EMAIL_REPLY_TO` mailbox, which the script cannot read | operator |
-| 2026-12-07 12:05 UTC | 7-day reminder email (the two bounced addresses show `suppressed`) | worker, automatic |
-| 2026-12-13 12:05 UTC | 1-day reminder email | worker, automatic |
+| 2026-12-07 12:05 UTC ✅ | 7-day reminder email: 14 sent, **12 delivered, 2 `suppressed`** (the two announcement bounces) | worker, automatic |
+| 2026-12-07 19:00 UTC ✅ | `sunset.sh responses`: still **0 of 14 downloaded**. In the 7 h after delivery, nobody reached sign-in or Your data; apart from crawlers, 5 requests reached `/` and went no further (access log, aggregate). Every recipient can get in, but the 2 delivered recipients without a password can only do it through Forgot password, and the email does not say so (`§0bc`) | agent |
+| 2026-12-13 12:05 UTC | 1-day reminder email; afterwards `sunset.sh responses` and an aggregate count of arrivals (`SUNSET.md §4`) | worker, automatic; check by agent or operator |
 | 2026-12-14 12:00 UTC | `scripts/sunset.sh close` — final dump, stack stopped, closure page (410) on both hostnames | systemd timer `brain-sunset.timer` (`sunset.sh schedule`); check `sunset.sh status` afterwards |
 | 2026-12-14 → 2027-01-13 | Late data requests to the reply-to address: restore the final dump into a scratch database, export, email | operator |
 | from 2027-01-13 | `scripts/sunset.sh purge` at a terminal, then the after-purge checklist (`SUNSET.md §6`) — revoke the LLM, Resend and GitHub OAuth keys | operator only |
@@ -45,6 +46,7 @@ cancels the timer.
 | Schema | latest migration `20261013190000_email_confirm` — v2.25.0 adds none |
 | Dependencies | `pnpm audit --prod` (2026-12-01): **0 critical**. cross-spawn (GHSA-ghv9-86vm-4v8m, critical, Windows-only) was overridden to 7.1.2 under the freeze after a diff review. The web image has it; worker and mcp-server get it with the post-closure batch (`§0bc`). **1 high** — `effect` ≤3.22.0 ReDoS (GHSA-7589-6fvf-x4pw) via `prisma` → `@prisma/config`, the CLI's config loader. Not reachable at runtime: the generated client imports only `@prisma/client-runtime-utils`, `@prisma/debug` and Node built-ins, no app code imports `effect`, and the web bundle does not contain it — so it does not override the freeze. **Change freeze until the closure:** Dependabot #295 (dev group), #296 (mermaid 12), #298 (vitest 5) and #302 (production group: pg-boss 12.18→12.38, Prisma 7.10, React 19.3) wait until after 2026-12-14 — the instance's remaining work is two reminder emails and a close, and pg-boss runs the worker that sends them. Take #302 with #295 (Prisma client and CLI move together). #297 (TypeScript 7) fails typecheck and needs its own migration. #293 (Actions) is CI-only and merged. A security advisory overrides the freeze. |
 | CI | 8 checks, all required ones green on `main`. CodeRabbit is advisory (`AGENTS.md`). |
+| Host disk | 74 % used, 20 GB free (2026-12-07), up from 62 % on 12-01. The growth is mostly another project on the same machine, its agent's temporary files and image builds; Brain added one web image. Enough for the closure, but not at that rate until 2027-01-13. After the closure, Brain can free space by removing `deploy-*:rollback-v2.24.0` and `deploy-web:rollback-v2.25.0` and pruning the build cache (12.9 GB, 5.8 GB of it reclaimable). Keep the final dump. |
 
 What each release fixed, and how it was verified on the live instance:
 [`KNOWN_ISSUES.md §0ay`](./KNOWN_ISSUES.md) (v2.21.x, sixteen "switch that did
@@ -64,6 +66,12 @@ These cannot be done from the repo:
    agent's own Brain token also expired (2026-11-07); a new one is only worth
    making if this session's learnings should reach a Brain that is deleted
    on 2027-01-13 (`§0bc`).
+   **Decide by 2026-12-12 (optional):** should the 1-day reminder add one line,
+   "No password? Use Forgot password on the sign-in page"? It would help the 2
+   delivered recipients who never set one. It means rebuilding the worker,
+   the service that sends that reminder, during the freeze; the agent did not
+   do it unasked. Without it, those two can still find the
+   "Forgot password?" link under the sign-in form.
 1. **Set `SENTRY_DSN`.** Error reporting is wired and verified (a DSN makes
    `web.sentry_init {enabled:true}` appear; compose delivers it to all three
    services), but no Sentry project exists yet. Create one, put the DSN in
@@ -143,5 +151,5 @@ docker compose -f deploy/docker-compose.yml --env-file .env up -d --no-build --f
 - [`AGENTS.md`](../AGENTS.md) — house rules and the Brain memory loop
 - [`SUNSET.md`](./SUNSET.md) — closing an instance: the runbook this trial follows
 - [`KNOWN_ISSUES.md`](./KNOWN_ISSUES.md) — every tracked risk, newest at `§0bc`
-- [`APPROACH.md`](./APPROACH.md) — why the methods are what they are (`§5cn` is the latest: a known shortcut is priced by who arrives there)
+- [`APPROACH.md`](./APPROACH.md) — why the methods are what they are (`§5cn` is the latest: a known shortcut is priced by who arrives there; its 2026-12-07 follow-up says to walk the path once for each kind of recipient)
 - [`GUIDELINES.md`](./GUIDELINES.md) — the rules those lessons became

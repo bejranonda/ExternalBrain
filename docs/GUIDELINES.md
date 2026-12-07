@@ -694,6 +694,13 @@ Reviewer checklist:
 - **Anything on the sign-in path gets a browser check against the built image
   before deploy** — sign in, reload a protected page, sign out. Unit tests
   share the author's assumptions (`APPROACH §5ch`).
+- **Walk an emailed link once for each kind of recipient, not once.** Group
+  recipients by what they can sign in with: a password, an OAuth identity
+  the instance still offers, or nothing. Then follow the link as each of
+  them. A throwaway account with a password proves only the first path. On
+  2026-12-07, 2 of 12 sunset recipients held no password, and their path
+  (Forgot password → reset → sign-in) had never been walked
+  (`APPROACH §5cn`).
 - **An emailed proof proves the inbox's owner, not the account's.** When a
   link confirms or recovers an account, ask who gains when it succeeds; if
   that can be someone other than the inbox owner, require a second factor

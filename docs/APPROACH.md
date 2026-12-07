@@ -3656,4 +3656,14 @@ banner, a doc, a printed link), open that URL the way they will (signed out,
 on a phone) and re-read every "known imprecision" on the path. The cost of a
 shortcut depends on who arrives there, and that changes without a diff.
 
-Full instance: `KNOWN_ISSUES.md §0bc` (2026-12-01, v2.25.2).
+**Follow-up (2026-12-07).** "The way they will" includes what they can sign
+in with. The v2.25.2 check used a throwaway account with a password. Two
+of the twelve recipients have none, so their path is sign-in → Forgot
+password → reset → sign-in → the dashboard. That path works, but it was
+never walked, and the email does not mention it. List the kinds of
+recipient by what they hold (a password, only an expired token, nothing),
+and walk the path once for each kind. Then count how many actually arrive,
+before polishing further. Seven hours after the reminder, nobody had
+reached the sign-in page.
+
+Full instance: `KNOWN_ISSUES.md §0bc` (2026-12-01, v2.25.2; 2026-12-07).

@@ -26,6 +26,7 @@ sentence.
 | Meeting transcripts | via `/api/meetings/extract` | Only when `MEETING_UPLOAD_ENABLED=true` (default **off**) |
 | Admin action log | `AuditLog` | Append-only; see §4 |
 | Reset / invite token hashes | `PasswordResetToken.tokenHash`, `OrganizationInvite.tokenHash` | SHA-256 since 2026-08-06 (`KNOWN_ISSUES §0w`) |
+| Request logs: client IP, time, path, user agent | The reverse proxy's access log, outside the database | The shipped `deploy/Caddyfile` writes only 4xx/5xx responses (`level WARN`; 100 MB files, 7 kept). An instance behind your own proxy keeps what that proxy keeps: the reference instance's nginx logs every request and rotates daily, keeping 14 days (`/etc/logrotate.d/nginx`). No account is attached to a line. The app's own logs add an IP only in places such as the forgot-password rate-limit warning (`api/auth/forgot-password/route.ts`) |
 
 **Session prompts are the sensitive part.** A prompt like *"debug the auth
 bug in acme-payments"* records a project name, a problem, and a point in time.
