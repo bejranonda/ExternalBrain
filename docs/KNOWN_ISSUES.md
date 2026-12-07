@@ -3131,6 +3131,76 @@ sending:
     page a signed-in user opens. That one is a best-effort cookie write from a
     Server Component, caught on purpose since 2026-08.
 
+**2026-12-07: the 7-day reminder (the operator: "Continue").**
+
+- **Sent and delivered.**
+  - `service.sunset_notices` ran at 12:05 UTC: stage `week`, 14 due, 14 sent,
+    0 failed. The `.not` test account was skipped (no mail host).
+  - `sunset.sh responses` at 19:00 UTC: 12 delivered, 2 `suppressed`. Those
+    are the two announcement bounces, as expected.
+  - Still 0 of 14 downloaded, and 0 can use MCP.
+  - Health 200 on both hosts; no restarts; no `"level":"error"` lines since
+    the v2.25.2 deploy; the close timer is armed for 12-14 12:00 UTC.
+- **Nobody has reached sign-in or Your data yet.**
+  - Counted in aggregate from the web host's access log, without printing
+    addresses (`SUNSET.md §4`). In the seven hours after delivery there were
+    198 requests: 181 from crawlers, 11 from scripts (the agent's checks
+    among them), 1 with no user agent, and 5 that looked like a browser.
+  - All 5 browser-like requests went to `/` and stopped there:
+    - two `HEAD`s from Cloudflare's checker;
+    - an iOS 13 Safari user agent from 2019, common among scanners, that
+      loaded nothing else;
+    - a desktop Chrome that fetched the page and its icon only. That is a
+      link preview's pattern, but a returning visitor with cached scripts
+      looks the same.
+  - The one `/settings/data` request (17:38) was Meta's crawler, a full
+    Chrome user agent with `meta-webindexer` appended. It followed the
+    redirect to `/signin?callbackUrl=/settings/data`, exactly what a
+    recipient's click looks like.
+  - So the v2.25.2 return path has not yet been used by anyone it was built
+    for. Recipients in Thailand got it at 19:05 local time, so the next
+    count (after 12-13) is the meaningful one.
+- **Every recipient can get in, but two only by a path the email does not
+  mention.**
+  - Sign-in on this instance is username + password only. The one provider
+    is `admin-credentials`. GitHub is not configured (`AUTH_GITHUB_ID` is
+    empty), so the sign-in page shows no GitHub button, and a direct
+    `/api/auth/signin/github` answers `error=Configuration`.
+  - 10 accounts hold a password and 5 do not. Of those 5, 2 are delivered
+    recipients.
+  - They get in through Forgot password. `forgot-password/route.ts`
+    deliberately does not require an existing credential, and
+    `reset-password` creates one on first use. The flow has worked in
+    production: 6 completed resets, the last on 2026-10-12.
+  - Two gaps on that path, neither fixed:
+    - **The notice email does not mention it.** A recipient without a
+      password reaches a username/password form with nothing to type; the
+      only way on is the "Forgot password?" link under it.
+    - **After a reset, the return address is lost.** "Go to sign in" goes
+      to a bare `/signin`, so the user lands on the dashboard, not on Your
+      data. The email names the way in words (Settings → Your data), so this
+      costs a click, not a dead end.
+  - **Why the first gap was left.** Fixing it is a worker change: the email
+    is `packages/core/src/email-templates.ts`, and the worker sends it. That
+    means rebuilding the service that sends the last reminder, during the
+    freeze, for two people, while nobody has reached sign-in yet. The
+    operator's call (HANDOFF).
+- **A probe, checked: not an open redirect.**
+  - On 12-06 at 22:11 a client requested `/settings/data%5C`, a backslash,
+    the classic open-redirect probe. It never reaches the settings layout:
+    `data\` is not the `data` route, so it falls through to
+    `[orgSlug]/[projectSlug]`.
+  - That page builds its own callback with `encodeURIComponent` on both
+    segments, giving `/signin?callbackUrl=/settings/data%255C`.
+  - Replayed live with `%5C%5Cevil.example.com` and `%2F%2Fevil.example.com`:
+    the callback always stays a same-site path under `/settings/`.
+  - The project page carries a callback. Only `admin/layout.tsx` sends a
+    signed-out visitor to a bare `/signin`.
+- **Log noise from this check.** The GitHub probe writes
+  `[auth][error] Provider with id "github" not found` to the web log at
+  19:05 UTC. It is plain text, not `"level":"error"` JSON, and it came from
+  the check, not from a user.
+
 ## 1. Scaffolding-level issues (v0.1+)
 
 The scaffolding has been substantially wired in the GUI↔backend pass (2026-04-21). Known remaining gaps:

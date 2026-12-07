@@ -57,6 +57,11 @@ refuses to run without one.
   import a JSON export (the target for people who self-host). Every email
   links straight to it (`/settings/data`). A reader who is signed out is
   returned there after signing in; before v2.25.2 they landed on Tokens.
+  An account that never set a password (made by GitHub sign-in or agentic
+  onboarding) gets in through **Forgot password**, which sets the first
+  password. The emails do not say so; on the reference instance that is 2
+  of the 12 delivered recipients (`KNOWN_ISSUES §0bc`, 2026-12-07). After a
+  reset, sign-in lands on the dashboard, not on Your data.
 
 **Emails** — the worker job `service.sunset_notices` runs hourly (at :05) and
 once at boot. Each account gets at most one email per stage:
@@ -158,7 +163,16 @@ see, by design or by reach:
 - **Opens and clicks.** Not tracked (`PRIVACY.md`): a tracking pixel would
   be the first one in the product, Apple Mail and others pre-fetch images so
   the number is noise anyway, and a download is the response that counts.
-- **Who saw the banner.** Page views are not recorded.
+- **Who saw the banner, or followed the link.** The app records no page
+  views. The reverse proxy's access log does (`PRIVACY.md §1`), with no
+  account attached, so it can tell you *how many* people arrived, never
+  *who*. To count arrivals after a notice, count requests to
+  `/settings/data` and `/signin?callbackUrl=…` in aggregate, without
+  printing addresses. Exclude crawlers by the token they declare, not by
+  "looks like a browser": on 2026-12-07 Meta's crawler, a full Chrome user
+  agent with `meta-webindexer` appended, fetched `/settings/data` and
+  followed it to sign-in. That is exactly what a recipient's click looks
+  like (`KNOWN_ISSUES §0bc`).
 
 "Sent" in the worker's log means *the provider accepted it*. The first
 announcement logged 14 sent, 0 failed; `responses` showed two of them had
