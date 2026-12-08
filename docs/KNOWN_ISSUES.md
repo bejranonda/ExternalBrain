@@ -3201,6 +3201,60 @@ sending:
   19:05 UTC. It is plain text, not `"level":"error"` JSON, and it came from
   the check, not from a user.
 
+**2026-12-08 (the operator: "Continue all", "I got reply from no one").**
+
+- **Which no-password recipient a note is worth.** Of the 2 delivered
+  recipients without a password, one holds nothing: 0 knowledge items and 1
+  session. They get no note.
+  - The other holds 10 knowledge items, all their own: none of the texts
+    exists under another account (compared by hash, not read), and the
+    audit log shows one `kea.extract_session` on the signup day.
+  - A personal note in English and Thai was written: Forgot password →
+    reset link → sign in with the email address → `/settings/data`.
+    Addresses are scheme-less and were read back from the draft with no
+    `google.com/url` rewrite.
+  - **Sending was refused to the agent** by the harness's auto-mode check
+    ("Unsanctioned Communication"), even after "Continue all". The note
+    waits in the operator's Gmail drafts.
+- **The no-password path, walked live at 390 px.**
+  - Setup: a throwaway account flagged like the real one (no
+    `UserCredential`, `emailConfirmRequired` false, email unverified), plus
+    a `PasswordResetToken` row with a known hash, so that no reset email
+    went to a fake address.
+  - 11/11:
+    - the emailed link → `/signin?callbackUrl=/settings/data`, with
+      "Forgot password?" visible under the password field;
+    - `/forgot-password` opens with an email field (not submitted);
+    - the reset link shows the form, and the first password is set;
+    - "Go to sign in" → a bare `/signin`;
+    - signing in with the email address as the username works;
+    - `/settings/data` opens with both download links, no horizontal
+      scroll, and no page errors.
+  - After sign-in the account lands on its dashboard.
+  - Seven rows deleted by id afterwards: the user, the credential, the
+    token, the personal organization, its membership and project, and the
+    `user.password_reset_complete` audit row. That keeps the "6 completed
+    resets" figure above true.
+- **Onboarding wizard during the sunset.** An account with zero knowledge
+  items that signs in on a new device gets the first-run wizard ("Welcome
+  to your Brain… about a minute getting you wired up") over the sunset
+  banner, six days before the close. `Onboarding` opens on
+  `knowledgeCount === 0` plus no `bp_onboarded` flag and ignores
+  `SERVICE_SUNSET_AT`. "Skip" dismisses it. The one recipient with data has
+  10 items and does not see it. Not fixed: it is low value this late.
+- **Replies to the notices do not reach the operator's Gmail.**
+  - The admin account is `hello@autobahn.bot`, the same address as
+    `EMAIL_REPLY_TO`. Resend reports the announcement (11-13) and the
+    reminder (12-07) to it as `delivered`.
+  - Neither message is anywhere in the operator's Gmail, spam and trash
+    included (searched by subject in three languages).
+  - MX is Cloudflare Email Routing. Cloudflare therefore accepted the
+    mail, then forwarded it to some other mailbox, or failed to forward it.
+  - So "no replies" is only known for the two personal notes of 12-01,
+    which were sent from that Gmail. For the notice emails it is a zero
+    that cannot move (`APPROACH §5cm`). Only the operator's Cloudflare
+    dashboard shows where the mail went (HANDOFF).
+
 ## 1. Scaffolding-level issues (v0.1+)
 
 The scaffolding has been substantially wired in the GUI↔backend pass (2026-04-21). Known remaining gaps:
