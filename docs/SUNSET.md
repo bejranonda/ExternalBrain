@@ -159,7 +159,11 @@ see, by design or by reach:
 
 - **Replies.** They go to `EMAIL_REPLY_TO`; read that mailbox. Check where
   it actually forwards before relying on it — on the reference instance it
-  is a Cloudflare Email Routing address, not the operator's inbox.
+  is a Cloudflare Email Routing address, not the operator's inbox. The
+  check costs nothing if an account uses that address: its own notice is a
+  test message. On the reference instance both notices to it were
+  `delivered`, and neither reached the operator's inbox (2026-12-08,
+  `KNOWN_ISSUES §0bc`).
 - **Opens and clicks.** Not tracked (`PRIVACY.md`): a tracking pixel would
   be the first one in the product, Apple Mail and others pre-fetch images so
   the number is noise anyway, and a download is the response that counts.

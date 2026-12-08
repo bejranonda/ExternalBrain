@@ -5,7 +5,7 @@ agent. It records **current state and what is waiting on whom**; the reasoning
 lives in the documents it links. Update it at the end of a working session
 that changes either.
 
-_Last updated: 2026-12-07 · release **v2.25.2** · the hosted trial closes 2026-12-14._
+_Last updated: 2026-12-08 · release **v2.25.2** · the hosted trial closes 2026-12-14._
 
 ---
 
@@ -28,6 +28,7 @@ Runbook: [`SUNSET.md`](./SUNSET.md).
 | after each email stage | `./scripts/sunset.sh responses` — delivery per notice, downloads, MCP use; replies are in the `EMAIL_REPLY_TO` mailbox, which the script cannot read | operator |
 | 2026-12-07 12:05 UTC ✅ | 7-day reminder email: 14 sent, **12 delivered, 2 `suppressed`** (the two announcement bounces) | worker, automatic |
 | 2026-12-07 19:00 UTC ✅ | `sunset.sh responses`: still **0 of 14 downloaded**. In the 7 h after delivery, nobody reached sign-in or Your data; apart from crawlers, 5 requests reached `/` and went no further (access log, aggregate). Every recipient can get in, but the 2 delivered recipients without a password can only do it through Forgot password, and the email does not say so (`§0bc`) | agent |
+| 2026-12-08 21:00 UTC ✅ | No replies (operator). Found that `hello@autobahn.bot` does not reach the operator's Gmail, so notice replies are unread. The no-password path (Forgot password → sign in → Your data) was walked live with a throwaway account, 11/11, and cleaned up. A note to the one no-password recipient who holds data is drafted and waits for the operator to send it (`§0bc`) | agent; send: operator |
 | 2026-12-13 12:05 UTC | 1-day reminder email; afterwards `sunset.sh responses` and an aggregate count of arrivals (`SUNSET.md §4`) | worker, automatic; check by agent or operator |
 | 2026-12-14 12:00 UTC | `scripts/sunset.sh close` — final dump, stack stopped, closure page (410) on both hostnames | systemd timer `brain-sunset.timer` (`sunset.sh schedule`); check `sunset.sh status` afterwards |
 | 2026-12-14 → 2027-01-13 | Late data requests to the reply-to address: restore the final dump into a scratch database, export, email | operator |
@@ -59,19 +60,32 @@ teammate ones included, verified on the live instance by 2026-10-13) and
 
 These cannot be done from the repo:
 
-0. **Before 2026-12-14 (optional, sunset):** find where `hello@autobahn.bot`
-   forwards (Cloudflare Email Routing) — replies to the notice go there and
-   nobody reads them yet. (Replies to the two personal notes of 2026-12-01
-   come to the operator's Gmail.) The
+0. **Before 2026-12-13 (sunset): find where `hello@autobahn.bot` goes.**
+   It does **not** reach the operator's Gmail. Both notices the admin
+   account received there (11-13, 12-07) were `delivered` by Resend, and
+   neither is in Gmail, spam and trash included (`§0bc`, 2026-12-08). So
+   replies to every notice email are going somewhere unread, and "no
+   replies" says nothing about the notices. In the Cloudflare dashboard,
+   open autobahn.bot → Email → Email Routing:
+   - **Routing rules:** the rule for `hello@` (or the catch-all) and its
+     destination;
+   - **Destination addresses:** whether that destination is verified;
+   - **Activity log:** what happened to the 12-07 12:05 UTC message
+     (forwarded, dropped or rejected).
+
+   Point it at an inbox you read before the 1-day reminder on 12-13 12:05
+   UTC. (Replies to the personal notes come to the operator's Gmail, and
+   there are none so far.) The
    agent's own Brain token also expired (2026-11-07); a new one is only worth
    making if this session's learnings should reach a Brain that is deleted
    on 2027-01-13 (`§0bc`).
-   **Decide by 2026-12-12 (optional):** should the 1-day reminder add one line,
-   "No password? Use Forgot password on the sign-in page"? It would help the 2
-   delivered recipients who never set one. It means rebuilding the worker,
-   the service that sends that reminder, during the freeze; the agent did not
-   do it unasked. Without it, those two can still find the
-   "Forgot password?" link under the sign-in form.
+   **Send the waiting draft (sunset).** For the one delivered recipient
+   without a password who holds data (10 knowledge items), a personal note
+   explains Forgot password → sign in → Your data. It is in the operator's
+   Gmail drafts. The agent wrote it and walked the path live (11/11). The
+   harness refused the send to the agent (`§0bc`, 2026-12-08). The other
+   no-password recipient holds nothing, so there is no note. The worker is
+   not rebuilt for this, and the 1-day email stays as it is.
 1. **Set `SENTRY_DSN`.** Error reporting is wired and verified (a DSN makes
    `web.sentry_init {enabled:true}` appear; compose delivers it to all three
    services), but no Sentry project exists yet. Create one, put the DSN in

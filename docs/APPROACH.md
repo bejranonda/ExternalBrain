@@ -3633,7 +3633,17 @@ user takes, and the next lock was one request further along.
 Method: for every metric that drives a decision, name what must be true for
 it to move, and print that alongside it.
 
-Full instance: `KNOWN_ISSUES.md §0bc` (follow-up, 2026-11-28).
+**Follow-up (2026-12-08): replies were the next such zero.** "Nobody
+replied" was taken as a response, but the reply address had never been
+tested. It needed no test mail. The admin account's own address is the
+reply-to address, so every notice the worker sent was already a probe of
+the inbound path. Resend said `delivered` to it twice, and neither copy
+ever reached the operator's inbox. That had been knowable since 11-13. The
+outbound half of a channel tells you nothing about the inbound half. When
+you announce a way to answer, send one message along it and watch it
+arrive.
+
+Full instance: `KNOWN_ISSUES.md §0bc` (follow-up, 2026-11-28; 2026-12-08).
 
 ## 5cn. A known shortcut is priced by who arrives there (2026-12-01, v2.25.2)
 
