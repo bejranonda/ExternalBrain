@@ -147,6 +147,11 @@ team, your team is trusting you personally.
 - **Take it elsewhere** — the same page imports a JSON export into another
   External Brain (knowledge only), so leaving an instance does not mean
   leaving your rules behind.
+- **After an instance closes** the download page is gone with the web app.
+  The closure page names a contact, and until the deletion date the operator
+  answers from the final dump with the same two files (`scripts/sunset.sh
+  export`), sent only to the address your account holds. The files sit with
+  the dumps and are deleted with them.
 - **Delete knowledge** — individually in Skills, or in bulk at
   `/settings/reset-knowledge`.
 - **Revoke a token** — `/settings/tokens`; takes effect immediately.
