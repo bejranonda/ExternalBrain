@@ -37,10 +37,12 @@ Provider-agnostic (Google Gemini, GLM, OpenAI, Anthropic Claude), runs on a
 single VM with Docker Compose, and **MIT-licensed** — fork it and build your
 own.
 
-> **The hosted trial at `brain.autobahn.bot` ends on 14 December 2026.** Trial
-> users: download your data under Settings → Your data, run your own Brain
-> ([QUICKSTART](./docs/QUICKSTART.md)) and import it there. Operators closing
-> an instance of their own: [docs/SUNSET.md](./docs/SUNSET.md).
+> **The hosted trial at `brain.autobahn.bot` ended on 14 December 2026.** Its
+> data is deleted on 13 January 2027. Until then, trial users who did not
+> download theirs can ask at the contact address on that page. They get the
+> same export, which imports into a Brain of their own
+> ([QUICKSTART](./docs/QUICKSTART.md)). Operators closing an instance of
+> their own: [docs/SUNSET.md](./docs/SUNSET.md).
 
 ![Architecture diagram showing how External Brain connects AI coding tools like Claude Code and Cursor via MCP to a Postgres + pgvector knowledge store](./docs/assets/illustrations/ai_application.png)
 

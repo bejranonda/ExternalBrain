@@ -3255,6 +3255,67 @@ sending:
     that cannot move (`APPROACH §5cm`). Only the operator's Cloudflare
     dashboard shows where the mail went (HANDOFF).
 
+**2026-12-15: closed (the operator: "Continue all").**
+
+- **The closure ran on time.** The timer fired at 12-14 12:00:00 UTC:
+  final dump (2.4 MB, 35 table-data entries), 6 containers stopped,
+  closure server up, both loopback ports verified 410 by 12:00:04. Every
+  public path on both hostnames answers 410 (`/`, `/signin`,
+  `/settings/data`, `/api/healthz`, MCP `/mcp` and `/health`); MCP answers
+  with the JSON-RPC closure message. Certificates run to 2027-02-26 (MCP)
+  and 2027-03-05 (web), past the deletion date.
+- **The final reminder (12-13 12:05):** 14 sent, 12 delivered, 2
+  suppressed, the same as the week stage. **0 of 14 downloaded across the
+  whole notice period**: three emails, the banner, and two personal notes.
+- **Arrivals on the last day** (access log, aggregate, crawlers excluded by
+  their declared token):
+  - 12-13 00:00–12:00: 28 requests that looked like browsers, all with an
+    iOS user agent, from 23 addresses, between 04:00 and 07:00, one page
+    each, including `/admin/audit` and `/settings/tokens`, and no `/_next`
+    asset. That is a crawler sweeping links, not people.
+  - Between the final reminder and the closure: 4 requests to `/` and
+    `/docs`. Nothing reached `/settings/data` or posted a sign-in.
+  - After the closure, 11 browser-like requests got the 410 page, none on
+    an emailed path.
+- **An AI tool still tries to connect.** On 12-15 an `antigravity-client`
+  sent 14 MCP requests and got the closure message. Until the closure,
+  every MCP request since 12-09 came from one `Go-http-client` scanner
+  (401). The closure message is now the only channel left to that user.
+- **`responses` after the closure.** It stopped with "the answers are in the
+  final dump" and offered no way to read them. Read by hand from a restored
+  copy, it called all 14 announcements "lookup failed (HTTP 404)": Resend
+  had aged the 11-13 messages out of its log (found on 12-07, gone by
+  12-15). It also still promised "the T-7d and T-1d reminders go to them
+  automatically" and counted MCP tokens that no longer mattered. Fixed:
+  after the closure `responses` restores the final dump into a throwaway
+  Postgres on tmpfs and reads that, labels a 404 as aged out rather than
+  failed, and words "Needs attention" for the phase it is in.
+- **A runbook step with no tool behind it.** `SUNSET.md`'s timeline said
+  "answer late data requests from the final dump (restore into a scratch
+  database, export, email)". No command did the export: the code that
+  builds the user's download lived in `apps/web`, which the closure had
+  stopped. Fixed: `buildUserDataBundle` moved to `@brain/core`, a worker
+  CLI (`export:user`) runs it, and `sunset.sh export <email>` restores the
+  dump on tmpfs, writes the same JSON + Markdown into `/root/brain-backups/`
+  (where `purge` deletes them), and prints the address the account holds.
+  The files go to that address only. Checked against the real final dump:
+  the one no-password account with data comes out as 10 live rules, and
+  the file has no `tokenHash`, `embedding` or `passwordHash`.
+- **Scratch-restore trap, found while doing this by hand.** The Postgres
+  image declares a volume for its data directory, so a restored copy run
+  with a plain `docker run` and removed with `docker rm -f` leaves the full
+  data behind in an anonymous volume. Both of the agent's copies were
+  removed with `-v`. The scripted path uses tmpfs, so nothing reaches disk.
+- **The personal note was never sent,** and by 12-14 its instructions led
+  to a closed site. The draft is rewritten. It now says the 10 items are
+  in the final backup until 2027-01-13 and offers the two files on reply.
+  It holds no links, and it is still a draft, for the operator to send.
+- **`hello@autobahn.bot` is still unread.** The final notice to the admin
+  account was `delivered` and is not in the operator's Gmail either. The
+  closure page names that address as the contact for late data requests,
+  so a request sent there until 2027-01-13 reaches nobody unless the
+  operator fixes the Cloudflare routing (HANDOFF).
+
 ## 1. Scaffolding-level issues (v0.1+)
 
 The scaffolding has been substantially wired in the GUI↔backend pass (2026-04-21). Known remaining gaps:
