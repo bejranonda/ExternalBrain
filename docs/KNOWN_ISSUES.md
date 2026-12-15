@@ -3315,6 +3315,20 @@ sending:
   closure page names that address as the contact for late data requests,
   so a request sent there until 2027-01-13 reaches nobody unless the
   operator fixes the Cloudflare routing (HANDOFF).
+- **The post-closure dependency batch** (#312, #316, #317). Merging two
+  Dependabot branches by hand, then letting `pnpm install` settle the
+  lockfile conflict, re-resolved four dev tools to patch releases published
+  1–4 days earlier (eslint 10.17.0, prettier 3.10.3, tsx 4.23.16,
+  typescript-eslint 8.76.0). That is not what Dependabot's CI had tested,
+  and new releases are where npm supply-chain attacks live. pnpm 9.15 has
+  no minimum-release-age setting. The fix that worked: pin each bumped
+  package to the exact version Dependabot resolved, install
+  `--lockfile-only`, restore the caret ranges, and install again. pnpm
+  keeps a locked version that still satisfies the range. The same trick
+  held `magic-string` at 1.4.5 when vitest 5 pulled in 1.5.0, published
+  that morning. `main` has no "require up to date" rule, so #312 was also
+  re-run on top of #315 (whose new Prisma payload types the client bump
+  could break) before merging.
 
 ## 1. Scaffolding-level issues (v0.1+)
 
