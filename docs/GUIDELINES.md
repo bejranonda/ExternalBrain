@@ -701,6 +701,13 @@ Reviewer checklist:
   2026-12-07, 2 of 12 sunset recipients held no password, and their path
   (Forgot password → reset → sign-in) had never been walked
   (`APPROACH §5cn`).
+- **A runbook step names a command, and that command has run once in the
+  phase it belongs to.** Before a phase arrives (closure, migration,
+  restore), run each step of it on a copy, with what that phase will have
+  stopped already stopped. "Answer late data requests from the final dump"
+  sat in `SUNSET.md` for a month with nothing behind it. The export code
+  lived in the web app the closure stops, and a by-hand restore left a full
+  copy of the data in an anonymous Docker volume (`APPROACH §5co`).
 - **An emailed proof proves the inbox's owner, not the account's.** When a
   link confirms or recovers an account, ask who gains when it succeeds; if
   that can be someone other than the inbox owner, require a second factor

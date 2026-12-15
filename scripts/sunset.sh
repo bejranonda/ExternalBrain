@@ -9,12 +9,15 @@
 #   T      `sunset.sh close`: final dump, stop the stack, start the closure
 #          server on the same loopback ports (410 page + MCP JSON-RPC error).
 #          `sunset.sh schedule` installs a one-shot systemd timer for this.
+#   T..    `sunset.sh export <email>`: a late data request, answered from the
+#          final dump with the files Settings → Your data would have given.
 #   T+30d  `sunset.sh purge`: delete every volume and dump. Operator only,
 #          interactive — never from an agent or a timer.
 #
 # Usage:
 #   ./scripts/sunset.sh status
 #   ./scripts/sunset.sh responses [--emails]
+#   ./scripts/sunset.sh export <email>
 #   ./scripts/sunset.sh render
 #   ./scripts/sunset.sh close [--dry-run] [--early]
 #   ./scripts/sunset.sh reopen
@@ -24,7 +27,7 @@
 #
 # Overridable for testing against a scratch setup (defaults are production):
 #   ENV_FILE  DEPLOY_PROJECT  DEPLOY_COMPOSE_FILE  DB_CONTAINER  SUNSET_PROJECT
-#   BACKUP_DIR  SUNSET_LOG
+#   BACKUP_DIR  SUNSET_LOG  DB_IMAGE
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO_ROOT="$(pwd)"
@@ -37,6 +40,9 @@ DB_CONTAINER="${DB_CONTAINER:-deploy-db-1}"
 SUNSET_PROJECT="${SUNSET_PROJECT:-brain-sunset}"
 BACKUP_DIR="${BACKUP_DIR:-/root/brain-backups}"
 SUNSET_LOG="${SUNSET_LOG:-/var/log/brain-sunset.log}"
+# The image of the `db` service in deploy/docker-compose.yml: the final dump
+# restores only into the Postgres major and extensions it came from.
+DB_IMAGE="${DB_IMAGE:-pgvector/pgvector:pg16}"
 SUNSET_DIR="$REPO_ROOT/deploy/sunset"
 RENDER_DIR="$SUNSET_DIR/rendered"
 STATE_FILE="$RENDER_DIR/stopped-containers.txt"
@@ -109,6 +115,44 @@ sunset_running() { docker ps -q --filter "label=com.docker.compose.project=$SUNS
 
 http_code() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$@" || true; }
 
+latest_final_dump() {
+  find "$BACKUP_DIR" -maxdepth 1 -type f -name 'final-*.dump' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -n1 | cut -d' ' -f2- || true
+}
+
+# After close the database is stopped; `responses` and `export` read the final
+# dump instead, restored into a throwaway Postgres. Its data directory is a
+# tmpfs: the image declares a volume there, and `docker rm` without -v would
+# leave a full copy of every account behind on disk.
+READBACK=""
+READBACK_PORT=""
+READBACK_PASSWORD=""
+readback_cleanup() {
+  [[ -z "$READBACK" ]] || docker rm -f -v "$READBACK" >/dev/null 2>&1 || true
+}
+start_readback() {
+  local dump i
+  dump="$(latest_final_dump)"
+  [[ -n "$dump" ]] || die "$DB_CONTAINER is not running and $BACKUP_DIR holds no final dump"
+  [[ -n "$PG_USER" && -n "$PG_DB" ]] || die "POSTGRES_USER / POSTGRES_DB missing from $ENV_FILE"
+  READBACK="${SUNSET_PROJECT}-readback-$$"
+  READBACK_PASSWORD="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+  trap readback_cleanup EXIT
+  docker run -d --name "$READBACK" --tmpfs /var/lib/postgresql/data:size=2g \
+    -p 127.0.0.1::5432 -e POSTGRES_USER="$PG_USER" -e POSTGRES_PASSWORD="$READBACK_PASSWORD" \
+    -e POSTGRES_DB="$PG_DB" "$DB_IMAGE" >/dev/null || die "could not start $DB_IMAGE"
+  # Over TCP: the image's first-run init serves only the Unix socket and then
+  # restarts, so a socket check can pass before the real server is up.
+  for i in $(seq 1 60); do
+    docker exec "$READBACK" pg_isready -q -h 127.0.0.1 -U "$PG_USER" -d "$PG_DB" 2>/dev/null && break
+    (( i < 60 )) || die "restored database did not come up"
+    sleep 1
+  done
+  docker exec -i "$READBACK" pg_restore -U "$PG_USER" -d "$PG_DB" --no-owner --exit-on-error <"$dump" \
+    || die "pg_restore of $dump failed"
+  READBACK_PORT="$(docker port "$READBACK" 5432/tcp | head -n1 | sed 's/.*://')"
+  echo "(read from $dump, restored into a throwaway database that is removed on exit)" >&2
+}
+
 cmd_status() {
   load_env
   echo "env file        $ENV_FILE"
@@ -124,7 +168,7 @@ cmd_status() {
   docker ps --filter "label=com.docker.compose.project=$SUNSET_PROJECT" --format '  {{.Names}}\t{{.Status}}' | grep . || echo "  none"
   echo "== latest final dump"
   local latest
-  latest="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'final-*.dump' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -n1 | cut -d' ' -f2- || true)"
+  latest="$(latest_final_dump)"
   if [[ -n "$latest" ]]; then stat -c '  %n (%s bytes, %y)' "$latest"; else echo "  none"; fi
   echo "== close timer"
   systemctl list-timers --all brain-sunset.timer --no-pager 2>/dev/null | sed 's/^/  /' || echo "  not installed"
@@ -140,15 +184,19 @@ cmd_responses() {
       *) die "unknown responses option: $arg" ;;
     esac
   done
-  docker ps -q --filter "name=^${DB_CONTAINER}$" | grep -q . \
-    || die "$DB_CONTAINER is not running; after close the answers are in the final dump"
+  local db_container="$DB_CONTAINER"
+  if ! docker ps -q --filter "name=^${DB_CONTAINER}$" | grep -q .; then
+    [[ -z "$(deploy_running)" ]] || die "$DB_CONTAINER is not running but the $DEPLOY_PROJECT stack is"
+    start_readback
+    db_container="$READBACK"
+  fi
   # Read-only. One row per account: the notices it was sent for this sunset,
   # then what it did after the first one (downloads are audited by
   # /api/me/export), when any of its MCP tokens was last used, and whether it
   # still holds one the MCP gate accepts — without one, its AI never sees the
   # serviceNotice and "used MCP" cannot move.
   local rows
-  rows="$(docker exec -i "$DB_CONTAINER" psql -U "$PG_USER" -d "$PG_DB" -v ON_ERROR_STOP=1 -v sunset="$SUNSET_AT" -AtqF $'\t' <<'SQL'
+  rows="$(docker exec -i "$db_container" psql -U "$PG_USER" -d "$PG_DB" -v ON_ERROR_STOP=1 -v sunset="$SUNSET_AT" -AtqF $'\t' <<'SQL'
 with notice as (
   select "targetId" as uid, replace(action, 'service.sunset_notice.', '') as stage,
          coalesce(payload->>'messageId', '') as mid, "createdAt" as at
@@ -187,9 +235,33 @@ SQL
   [[ -n "$key" ]] || key="$(env_get RESEND_API_KEY)"
   provider="$(env_get EMAIL_PROVIDER)"
   [[ -n "$provider" || -z "$key" ]] || provider=resend
-  SUNSET_AT="$SUNSET_AT" SUNSET_CONTACT="$CONTACT" SUNSET_SHOW_EMAILS="$show" \
+  SUNSET_AT="$SUNSET_AT" SUNSET_DELETE_AT="$SUNSET_DELETE_AT" SUNSET_CONTACT="$CONTACT" SUNSET_SHOW_EMAILS="$show" \
     SUNSET_EMAIL_PROVIDER="$provider" SUNSET_EMAIL_API_KEY="$key" \
     python3 -I "$SUNSET_DIR/responses.py" <<<"$rows"
+}
+
+# A late data request (docs/SUNSET.md §4): the same JSON + Markdown the user
+# could have downloaded, built by the app's own export code from the final
+# dump. The files go straight into BACKUP_DIR so `purge` deletes them with the
+# dumps; send them to the address the account was registered with, nowhere else.
+cmd_export() {
+  load_env
+  require_sunset
+  local email="${1:-}"
+  [[ -n "$email" && $# -eq 1 ]] || die "usage: sunset.sh export <email>"
+  [[ -z "$(deploy_running)" ]] \
+    || die "the $DEPLOY_PROJECT stack is running: the user can download it at Settings → Your data (or GET /api/admin/gdpr/export/<userId>)"
+  if [[ -f "$PURGED_MARKER" ]]; then die "the data was purged; there is nothing left to export"; fi
+  if ! command -v pnpm >/dev/null || [[ ! -d "$REPO_ROOT/node_modules" ]]; then
+    die "export runs the repo's TypeScript: install Node and pnpm, then run pnpm install in $REPO_ROOT"
+  fi
+  start_readback
+  log "export: requested for ${email:0:3}…@${email#*@}"
+  DATABASE_URL="postgresql://$PG_USER:$READBACK_PASSWORD@127.0.0.1:$READBACK_PORT/$PG_DB" \
+    BRAIN_PUBLIC_HOSTNAME="$WEB_HOST" \
+    pnpm --silent --dir "$REPO_ROOT" --filter @brain/worker export:user -- --email "$email" --out "$BACKUP_DIR" \
+    || die "export failed"
+  echo "purge deletes both files with the dumps."
 }
 
 cmd_render() {
@@ -486,6 +558,7 @@ main() {
   case "$sub" in
     status) cmd_status ;;
     responses) cmd_responses "$@" ;;
+    export) cmd_export "$@" ;;
     render) cmd_render ;;
     close) cmd_close "$@" ;;
     reopen) cmd_reopen ;;

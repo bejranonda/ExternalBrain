@@ -3677,3 +3677,31 @@ before polishing further. Seven hours after the reminder, nobody had
 reached the sign-in page.
 
 Full instance: `KNOWN_ISSUES.md §0bc` (2026-12-01, v2.25.2; 2026-12-07).
+
+## 5co. A runbook step is a promise until a command has run it (2026-12-15, after the closure)
+
+For the month after a closure, `SUNSET.md`'s timeline had one row: "answer
+late data requests from the final dump (restore into a scratch database,
+export, email)". It read like a procedure, but no command did the middle
+verb. The code that builds a user's download lived in the web app, and the
+closure stops the web app. "Export" from a restored dump would have meant
+hand-written SQL, in a format no External Brain import reads. `responses`
+had the same gap: after the closure its only output was an error saying the
+answers were in the final dump. Both were found on the first day the closure
+made them the only way. The rehearsal (`close --dry-run --early`) had tested
+the close and nothing after it.
+
+Doing the step by hand found a worse gap than the missing command. The
+Postgres image declares a volume for its data directory, so a dump restored
+into a plain `docker run` and removed with `docker rm -f` leaves every
+account's data in an anonymous volume. That would have kept a copy past the
+deletion date the runbook promises. "Restore into a scratch database" sounds
+harmless, and a sentence cannot show the trap.
+
+Method: for each phase of a runbook, run every step of the next phase once,
+on a copy, with whatever that phase will have stopped already stopped. When
+a row names a verb ("export", "restore", "notify"), find the code that does
+it and check that the code still runs then. A row with no command in it is a
+promise, and nothing tests a promise.
+
+Full instance: `KNOWN_ISSUES.md §0bc` (2026-12-15).

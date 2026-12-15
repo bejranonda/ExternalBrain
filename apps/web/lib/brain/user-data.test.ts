@@ -6,9 +6,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomBytes } from "node:crypto";
 import { db } from "@brain/db";
-import { ensureNamedProject } from "@brain/core";
+import { buildUserDataBundle, ensureNamedProject, renderKnowledgeMarkdown, EXPORT_FORMAT } from "@brain/core";
 import * as authLib from "@/lib/brain/auth";
-import { buildUserDataBundle, importUserData, renderKnowledgeMarkdown, EXPORT_FORMAT } from "./user-data";
+import { importUserData } from "./user-data";
 
 const dbReachable = await db.user.count().then(() => true).catch(() => false);
 const guard = dbReachable ? describe : describe.skip;

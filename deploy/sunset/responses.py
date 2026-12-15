@@ -12,6 +12,7 @@ The rest may be empty.
 
 Environment:
   SUNSET_AT              ISO instant the instance closes
+  SUNSET_DELETE_AT       ISO instant the data is deleted (optional)
   SUNSET_CONTACT         where replies to the notice go
   SUNSET_EMAIL_PROVIDER  "resend" to look up each notice's delivery status
   SUNSET_EMAIL_API_KEY   the provider key (only this process sees it)
@@ -34,6 +35,10 @@ from collections import Counter
 from datetime import datetime, timezone
 
 STAGES = ("announce", "week", "final")
+# Resend keeps sent-email logs for a limited time; an older message id answers
+# 404. On the reference instance the 2026-11-13 announcement was still found on
+# 12-07 and gone by 12-15.
+NOT_FOUND = "not found at provider (HTTP 404)"
 
 
 def mask(email: str) -> str:
@@ -81,6 +86,8 @@ def resend_status(mid: str, key: str, base: str) -> str:
             if e.code == 429 and attempt == 0:
                 time.sleep(1.5)
                 continue
+            if e.code == 404:
+                return NOT_FOUND
             return f"lookup failed (HTTP {e.code})"
         except (urllib.error.URLError, TimeoutError, ValueError) as e:
             return f"lookup failed ({type(e).__name__})"
@@ -99,9 +106,18 @@ def main() -> int:
 
     at = datetime.fromisoformat(os.environ["SUNSET_AT"].replace("Z", "+00:00"))
     days = (at - datetime.now(timezone.utc)).total_seconds() / 86400
+    closed = days <= 0
     when = at.astimezone(timezone.utc).strftime("%a, %d %b %Y, %H:%M UTC")
-    left = f"{int(days)} days left" if days >= 1 else ("under a day left" if days > 0 else "closed")
-    print(f"Sunset responses — closes {when} ({left})\n")
+    if closed:
+        print(f"Sunset responses — closed {when}\n")
+    else:
+        left = f"{int(days)} days left" if days >= 1 else "under a day left"
+        print(f"Sunset responses — closes {when} ({left})\n")
+    delete_at = os.environ.get("SUNSET_DELETE_AT", "")
+    deleted_on = (
+        datetime.fromisoformat(delete_at.replace("Z", "+00:00")).astimezone(timezone.utc).strftime("%d %b %Y")
+        if delete_at else ""
+    )
 
     per_stage: dict[str, Counter] = {s: Counter() for s in STAGES}
     for row in rows:
@@ -125,6 +141,9 @@ def main() -> int:
         total = sum(counts.values())
         detail = "  ".join(f"{n} {s}" for s, n in counts.most_common())
         print(f"  {stage:<9} {total:>3} sent" + (f"   {detail}" if total else ""))
+    if any(NOT_FOUND in c for c in per_stage.values()):
+        print("  (Resend keeps sent-email logs for a limited time: a 404 for an older notice means it aged")
+        print("   out, not that it failed. Run `responses` after each stage to keep its result.)")
 
     downloaded = [r for r in notified if r["exports"]]
     mcp = [r for r in notified if r["mcp_since"]]
@@ -132,7 +151,8 @@ def main() -> int:
     print(f"  downloaded their data          {len(downloaded)} of {len(notified)}")
     print(f"  used MCP (their AI was told)   {len(mcp)} of {len(notified)}")
     usable = [r for r in notified if r["token"] == "valid"]
-    print(f"  can use MCP now (valid token)  {len(usable)} of {len(notified)}")
+    if not closed:
+        print(f"  can use MCP now (valid token)  {len(usable)} of {len(notified)}")
 
     def addr(r: dict) -> str:
         return r["email"] if show else mask(r["email"])
@@ -164,17 +184,26 @@ def main() -> int:
     quiet = [r for r in notified if r not in bounced and r not in delayed and not r["exports"] and not r["mcp_since"]]
     print("\nNeeds attention")
     if bounced:
-        print(f"  {len(bounced)} address(es) bounced, complained, failed or are suppressed — later reminders will not reach them:")
+        after = "the notices did not reach them" if closed else "later reminders will not reach them"
+        print(f"  {len(bounced)} address(es) bounced, complained, failed or are suppressed — {after}:")
         for r in bounced:
             print(f"    {addr(r)}")
-    if quiet:
+    if quiet and closed:
+        until = f" until {deleted_on}" if deleted_on else ""
+        print(f"  {len(quiet)} account(s) were sent the email but neither downloaded nor used MCP before the")
+        print(f"    closure; their data is in the final dump{until}. A late request: sunset.sh export <email>.")
+    elif quiet and all("final" in r["status"] for r in quiet):
+        print(f"  {len(quiet)} account(s) were sent the email but have neither downloaded nor used MCP since;")
+        print("    the final reminder has gone out, and nothing else reaches them before the closure.")
+    elif quiet:
         print(f"  {len(quiet)} account(s) were sent the email but have neither downloaded nor used MCP since;")
         print("    the T-7d and T-1d reminders go to them automatically.")
     if delayed:
         print(f"  {len(delayed)} notice(s) still delayed at the provider; run again later.")
     # The serviceNotice rides on MCP responses, which an expired token never gets.
-    lapsed = [r for r in notified if r["token"] == "expired"]
-    unreachable = bool(notified) and not usable
+    # After the closure the closure server answers every MCP client, token or not.
+    lapsed = [] if closed else [r for r in notified if r["token"] == "expired"]
+    unreachable = not closed and bool(notified) and not usable
     if unreachable:
         print("  No notified account holds a working MCP token: \"used MCP\" cannot rise further, and none")
         print("    of them sees the notice in MCP responses; email and the banner are their only channels.")

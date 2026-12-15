@@ -35,8 +35,9 @@ Out of scope (for now): nation-state APT, physical VM compromise, side-channel a
   every `.user.create(` / `claimVoucher({` call site for the gate instead of
   listing paths (mutation-tested: removing a gate fails it).
 - **`GET /api/me/export`** returns only the caller's own data, the same bundle
-  the operator's GDPR export produces (shared `lib/brain/user-data.ts`): no
-  `tokenHash`, no embeddings. 20/hour per user; audited `user.data_export`.
+  the operator's GDPR export produces (shared `buildUserDataBundle`,
+  `packages/core/src/user-data-export.ts`): no `tokenHash`, no embeddings.
+  20/hour per user; audited `user.data_export`.
 - **`POST /api/me/import`** writes only into the caller's own account and
   personal org, with the same power as `brain_teach_knowledge`: knowledge rows
   only, `visibility: "project"` regardless of the file (a `decision` tag in a
