@@ -33,13 +33,21 @@ async function main(): Promise<number> {
     console.error("usage: export:user -- --email <address> --out <absolute directory>");
     return 2;
   }
-  // Sign-in lowercases the address it looks up (apps/web/auth.ts); match it the same way.
-  const user = await db.user.findFirst({
+  // Sign-in lowercases the address it looks up (apps/web/auth.ts), but older
+  // OAuth accounts may differ from each other only in case: an exact match
+  // wins, and an ambiguous one is refused rather than exporting a guess.
+  const matches = await db.user.findMany({
     where: { email: { equals: email, mode: "insensitive" } },
     select: { id: true, email: true },
+    take: 2,
   });
+  const user = matches.find((u) => u.email === email) ?? (matches.length === 1 ? matches[0] : undefined);
   if (!user) {
-    console.error(`no account with the email ${email}`);
+    console.error(
+      matches.length
+        ? `${matches.length} accounts match ${email} ignoring case; give the exact address`
+        : `no account with the email ${email}`,
+    );
     return 1;
   }
   const bundle = await buildUserDataBundle(user.id);
