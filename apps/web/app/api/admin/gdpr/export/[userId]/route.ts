@@ -10,14 +10,13 @@
  * floats derived from the text, not independently personal, and bloat the
  * export massively.
  *
- * The bundle is built by `lib/brain/user-data.ts`, shared with the user's own
- * `/api/me/export`, so both hand out the same document.
+ * The bundle is built by `buildUserDataBundle` (@brain/core), shared with the
+ * user's own `/api/me/export`, so both hand out the same document.
  */
 import { authErrorResponse } from "@/lib/brain/auth";
 import { requireAdmin } from "@/lib/brain/admin-auth";
-import { writeAudit } from "@brain/core";
+import { buildUserDataBundle, writeAudit } from "@brain/core";
 import { auditIpFrom } from "@/lib/brain/client-ip";
-import { buildUserDataBundle } from "@/lib/brain/user-data";
 
 export async function GET(
   req: Request,

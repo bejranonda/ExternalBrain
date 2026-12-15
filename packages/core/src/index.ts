@@ -37,6 +37,8 @@ export {
   SUNSET_NOTICE_ACTION,
 } from "./sunset-notices.js";
 export type { SunsetEmailMode, SunsetNoticeDeps, SunsetNoticeResult, MailHostCheck } from "./sunset-notices.js";
+export { buildUserDataBundle, renderKnowledgeMarkdown, EXPORT_FORMAT, EXPORT_VERSION } from "./user-data-export.js";
+export type { UserDataBundle } from "./user-data-export.js";
 export { fuzzyScore } from "./fuzzy.js";
 export {
   LearningSchema,
