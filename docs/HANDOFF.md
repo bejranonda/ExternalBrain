@@ -5,14 +5,14 @@ agent. It records **current state and what is waiting on whom**; the reasoning
 lives in the documents it links. Update it at the end of a working session
 that changes either.
 
-_Last updated: 2026-12-08 · release **v2.25.2** · the hosted trial closes 2026-12-14._
+_Last updated: 2026-12-15 · release **v2.25.2** · the hosted trial closed 2026-12-14; its data is deleted 2027-01-13._
 
 ---
 
-## The hosted trial ends on Mon 14 Dec 2026, 12:00 UTC
+## The hosted trial ended on Mon 14 Dec 2026, 12:00 UTC
 
 Operator decision, 2026-11-13 (`KNOWN_ISSUES §0bc`). The reference instance at
-`brain.autobahn.bot` closes; all accounts and data, backups included, are
+`brain.autobahn.bot` is closed; all accounts and data, backups included, are
 deleted on **13 Jan 2027**. Users are pointed at running their own Brain.
 Runbook: [`SUNSET.md`](./SUNSET.md).
 
@@ -29,9 +29,10 @@ Runbook: [`SUNSET.md`](./SUNSET.md).
 | 2026-12-07 12:05 UTC ✅ | 7-day reminder email: 14 sent, **12 delivered, 2 `suppressed`** (the two announcement bounces) | worker, automatic |
 | 2026-12-07 19:00 UTC ✅ | `sunset.sh responses`: still **0 of 14 downloaded**. In the 7 h after delivery, nobody reached sign-in or Your data; apart from crawlers, 5 requests reached `/` and went no further (access log, aggregate). Every recipient can get in, but the 2 delivered recipients without a password can only do it through Forgot password, and the email does not say so (`§0bc`) | agent |
 | 2026-12-08 21:00 UTC ✅ | No replies (operator). Found that `hello@autobahn.bot` does not reach the operator's Gmail, so notice replies are unread. The no-password path (Forgot password → sign in → Your data) was walked live with a throwaway account, 11/11, and cleaned up. A note to the one no-password recipient who holds data is drafted and waits for the operator to send it (`§0bc`) | agent; send: operator |
-| 2026-12-13 12:05 UTC | 1-day reminder email; afterwards `sunset.sh responses` and an aggregate count of arrivals (`SUNSET.md §4`) | worker, automatic; check by agent or operator |
-| 2026-12-14 12:00 UTC | `scripts/sunset.sh close` — final dump, stack stopped, closure page (410) on both hostnames | systemd timer `brain-sunset.timer` (`sunset.sh schedule`); check `sunset.sh status` afterwards |
-| 2026-12-14 → 2027-01-13 | Late data requests to the reply-to address: restore the final dump into a scratch database, export, email | operator |
+| 2026-12-13 12:05 UTC ✅ | 1-day reminder email: 14 sent, **12 delivered, 2 `suppressed`** | worker, automatic |
+| 2026-12-14 12:00 UTC ✅ | **Closed by the timer.** Final dump `final-202612141200.dump` (2.4 MB), deploy stack stopped, both loopback ports 410 by 12:00:04; every public path on both hostnames answers 410 | systemd timer; checked by the agent 12-15 |
+| 2026-12-15 ✅ | Final tally: **0 of 14 downloaded** over the whole notice period. Nothing reached Your data or signed in on the last day (access log, aggregate). An Antigravity MCP client began retrying every 5 min on 12-15 and gets the closure message. `responses` now reads the final dump after close; `sunset.sh export <email>` answers a late data request (`§0bc`). The waiting draft is rewritten for after the closure | agent |
+| 2026-12-14 → 2027-01-13 | Late data requests reach the closure page's contact, `hello@autobahn.bot`: answer with `./scripts/sunset.sh export <email>` and send the two files to the address the account holds | operator |
 | from 2027-01-13 | `scripts/sunset.sh purge` at a terminal, then the after-purge checklist (`SUNSET.md §6`) — revoke the LLM, Resend and GitHub OAuth keys | operator only |
 
 `sunset.sh reopen` undoes `close` (before purge). `sunset.sh unschedule`
@@ -43,11 +44,11 @@ cancels the timer.
 |---|---|
 | Released | **v2.25.2** (2026-12-01): sign-in from a `/settings/*` link returns to that page; cross-spawn override (`§0bc`). **v2.25.1** (2026-11-13): `sunset.sh responses` (follow the users' response), a certificates-and-MCP job in `prod-drift`, the import result reworded (`§0bc` follow-up). **v2.25.0** (2026-11-13): service sunset — banner, closed signups, `serviceNotice` on every MCP response, notice emails, Settings → Your data (export + import), `scripts/sunset.sh` closure tooling (`§0bc`). v2.24.0 (2026-10-13): signup confirmation, CI coverage (`§0bb`). |
 | Runtime | Node 24 (`node:24-bookworm-slim`) in every image and in CI |
-| Deployed | `web` at **v2.25.2** (2026-12-01 17:15 UTC); `mcp-server`, `worker` at v2.25.0. v2.25.1 and v2.25.2 change neither, apart from the lockfile (live-check record in `§0bc`). Rollback: `deploy-web:rollback-v2.25.1`, `deploy-web:rollback-v2.25.0`, `deploy-*:rollback-v2.24.0`; dumps `pre-v2.25.2-202612011706`, `pre-v2.25.1-202611131108` and `pre-v2.25.0-202611130708` in the operator's backup directory; `.env.bak.pre-v2.25.0` |
+| Deployed | **Closed since 2026-12-14 12:00 UTC.** The `brain-sunset` closure server answers 410 on the loopback ports the stack used; the `deploy` containers are stopped and their volumes kept until purge. Last running versions: `web` v2.25.2, `mcp-server` and `worker` v2.25.0. `sunset.sh reopen` restarts them. Certificates run to 2027-02-26 (MCP) and 2027-03-05 (web) |
 | Schema | latest migration `20261013190000_email_confirm` — v2.25.0 adds none |
-| Dependencies | `pnpm audit --prod` (2026-12-01): **0 critical**. cross-spawn (GHSA-ghv9-86vm-4v8m, critical, Windows-only) was overridden to 7.1.2 under the freeze after a diff review. The web image has it; worker and mcp-server get it with the post-closure batch (`§0bc`). **1 high** — `effect` ≤3.22.0 ReDoS (GHSA-7589-6fvf-x4pw) via `prisma` → `@prisma/config`, the CLI's config loader. Not reachable at runtime: the generated client imports only `@prisma/client-runtime-utils`, `@prisma/debug` and Node built-ins, no app code imports `effect`, and the web bundle does not contain it — so it does not override the freeze. **Change freeze until the closure:** Dependabot #295 (dev group), #296 (mermaid 12), #298 (vitest 5) and #302 (production group: pg-boss 12.18→12.38, Prisma 7.10, React 19.3) wait until after 2026-12-14 — the instance's remaining work is two reminder emails and a close, and pg-boss runs the worker that sends them. Take #302 with #295 (Prisma client and CLI move together). #297 (TypeScript 7) fails typecheck and needs its own migration. #293 (Actions) is CI-only and merged. A security advisory overrides the freeze. |
+| Dependencies | `pnpm audit --prod` (2026-12-01): **0 critical**. cross-spawn (GHSA-ghv9-86vm-4v8m, critical, Windows-only) was overridden to 7.1.2 under the freeze after a diff review. The web image has it; worker and mcp-server get it with the post-closure batch (`§0bc`). **1 high** — `effect` ≤3.22.0 ReDoS (GHSA-7589-6fvf-x4pw) via `prisma` → `@prisma/config`, the CLI's config loader. Not reachable at runtime: the generated client imports only `@prisma/client-runtime-utils`, `@prisma/debug` and Node built-ins, no app code imports `effect`, and the web bundle does not contain it — so it does not override the freeze. **The change freeze ended with the closure.** Waiting: Dependabot #295 (dev group), #296 (mermaid 12), #298 (vitest 5) and #302 (production group: pg-boss 12.18→12.38, Prisma 7.10, React 19.3). Take #302 with #295 (Prisma client and CLI move together). #297 (TypeScript 7) fails typecheck and needs its own migration. Nothing is deployed from them now; they matter for forks. #293 (Actions) is CI-only and merged. A security advisory overrides the freeze. |
 | CI | 8 checks, all required ones green on `main`. CodeRabbit is advisory (`AGENTS.md`). |
-| Host disk | 74 % used, 20 GB free (2026-12-07), up from 62 % on 12-01. The growth is mostly another project on the same machine, its agent's temporary files and image builds; Brain added one web image. Enough for the closure, but not at that rate until 2027-01-13. After the closure, Brain can free space by removing `deploy-*:rollback-v2.24.0` and `deploy-web:rollback-v2.25.0` and pruning the build cache (12.9 GB, 5.8 GB of it reclaimable). Keep the final dump. |
+| Host disk | 64 % used, 27 GB free (2026-12-15), down from 74 % on 12-07 as the other project on the machine cleared its files. No longer pressing. Brain's own images (`deploy-*:rollback-*`) go with the after-purge cleanup; the build cache is shared with that project, so it is not pruned from here. Keep the final dump until purge. |
 
 What each release fixed, and how it was verified on the live instance:
 [`KNOWN_ISSUES.md §0ay`](./KNOWN_ISSUES.md) (v2.21.x, sixteen "switch that did
@@ -60,32 +61,34 @@ teammate ones included, verified on the live instance by 2026-10-13) and
 
 These cannot be done from the repo:
 
-0. **Before 2026-12-13 (sunset): find where `hello@autobahn.bot` goes.**
-   It does **not** reach the operator's Gmail. Both notices the admin
-   account received there (11-13, 12-07) were `delivered` by Resend, and
-   neither is in Gmail, spam and trash included (`§0bc`, 2026-12-08). So
-   replies to every notice email are going somewhere unread, and "no
-   replies" says nothing about the notices. In the Cloudflare dashboard,
-   open autobahn.bot → Email → Email Routing:
+0. **Until 2027-01-13: make `hello@autobahn.bot` reach you.** The closure
+   page names it as the contact for late data requests. It does **not**
+   reach the operator's Gmail: all three notices the admin account received
+   there (11-13, 12-07, 12-13) were `delivered` by Resend, and none is in
+   Gmail, spam and trash included (`§0bc`). So replies to the notice emails
+   went somewhere unread, and a late request sent there now would too. In
+   the Cloudflare dashboard, open autobahn.bot → Email → Email Routing:
    - **Routing rules:** the rule for `hello@` (or the catch-all) and its
      destination;
    - **Destination addresses:** whether that destination is verified;
    - **Activity log:** what happened to the 12-07 12:05 UTC message
      (forwarded, dropped or rejected).
 
-   Point it at an inbox you read before the 1-day reminder on 12-13 12:05
-   UTC. (Replies to the personal notes come to the operator's Gmail, and
-   there are none so far.) The
+   Point it at an inbox you read, and look at what already arrived there
+   since 11-13. (Replies to the personal notes come to the operator's
+   Gmail; there are none.) The
    agent's own Brain token also expired (2026-11-07); a new one is only worth
    making if this session's learnings should reach a Brain that is deleted
    on 2027-01-13 (`§0bc`).
-   **Send the waiting draft (sunset).** For the one delivered recipient
-   without a password who holds data (10 knowledge items), a personal note
-   explains Forgot password → sign in → Your data. It is in the operator's
-   Gmail drafts. The agent wrote it and walked the path live (11/11). The
-   harness refused the send to the agent (`§0bc`, 2026-12-08). The other
-   no-password recipient holds nothing, so there is no note. The worker is
-   not rebuilt for this, and the 1-day email stays as it is.
+   **Send the rewritten draft (sunset), or delete it.** It goes to the one
+   delivered recipient without a password who holds data (10 knowledge
+   items). It was never sent, and its old steps led to a site that closed on
+   12-14. Since 12-15 it says the items are in the final backup until
+   2027-01-13 and offers the two files on reply. It holds no links. On a
+   reply: `./scripts/sunset.sh export <their address>` and attach both
+   files. The harness refuses this send to the agent (`§0bc`).
+   **From 2027-01-13: `./scripts/sunset.sh purge`** at a terminal (`--print`
+   first), then the after-purge checklist (`SUNSET.md §6`).
 1. **Set `SENTRY_DSN`.** Error reporting is wired and verified (a DSN makes
    `web.sentry_init {enabled:true}` appear; compose delivers it to all three
    services), but no Sentry project exists yet. Create one, put the DSN in
@@ -101,16 +104,16 @@ These cannot be done from the repo:
    box), put its rclone config in `deploy/rclone.conf` and `BACKUP_REMOTE` in
    `.env`, and the agent can enable the `backup-replicate` profile.
 Deferred by the operator (2026-10-13): items 1 and 3, and the native-speaker
-review below. The GitGuardian incident is dismissed. With the trial ending,
-items 1–3 matter only until 2026-12-14 — except that the closure page needs a
-valid certificate for as long as it is served (item 0).
+review below. The GitGuardian incident is dismissed. Since the closure on
+2026-12-14, items 1–3 apply only if the instance reopens. The closure page
+still needs a valid certificate for as long as it is served (`SUNSET.md §6`).
 
 ## Open engineering work, in suggested order
 
 | Item | Why | Where tracked |
 |---|---|---|
 | Native-speaker pass over the new TH/DE strings | v2.24.0 translated onboarding, tokens, settings and errors with AI-written copy; v2.25.0 adds the sunset banner, notice email, Your data page and closure page | `§1` (i18n row), `§0bc` |
-| How MCP clients display the closure server's 410 JSON-RPC error | untested per client | `§0bc` |
+| How MCP clients display the closure server's 410 JSON-RPC error | untested per client. Seen 2026-12-15: Antigravity retries every 5 min (two requests each time), so it treats the 410 as temporary; whether it shows the message is unknown | `§0bc` |
 | Require `AUTH_URL` for every emailed link | forgot-password and invite links still fall back to the request host when it is unset (production sets it) | `§0bb` |
 | Remaining untested surfaces | worker has no test runner; oracle/streaming specs need an LLM key; `/settings/reset-knowledge` and `/admin/*` still English | `§0bb`, `§0ay` |
 | Per-device sign-out / admin "revoke sessions" | Revocation is per user only | `§0az` |
@@ -165,5 +168,5 @@ docker compose -f deploy/docker-compose.yml --env-file .env up -d --no-build --f
 - [`AGENTS.md`](../AGENTS.md) — house rules and the Brain memory loop
 - [`SUNSET.md`](./SUNSET.md) — closing an instance: the runbook this trial follows
 - [`KNOWN_ISSUES.md`](./KNOWN_ISSUES.md) — every tracked risk, newest at `§0bc`
-- [`APPROACH.md`](./APPROACH.md) — why the methods are what they are (`§5cn` is the latest: a known shortcut is priced by who arrives there; its 2026-12-07 follow-up says to walk the path once for each kind of recipient)
+- [`APPROACH.md`](./APPROACH.md) — why the methods are what they are (`§5co` is the latest: a runbook step is a promise until a command has run it, found on the first day after the closure)
 - [`GUIDELINES.md`](./GUIDELINES.md) — the rules those lessons became

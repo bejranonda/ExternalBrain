@@ -10,6 +10,7 @@
     "start": "node dist/index.js",
     "backfill:embeddings": "tsx src/backfill-embeddings.ts",
     "eval:kea": "tsx src/eval-kea.ts",
+    "export:user": "tsx src/export-user-data.ts",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist .turbo"
   },

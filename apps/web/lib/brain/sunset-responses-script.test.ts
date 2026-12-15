@@ -119,6 +119,45 @@ describe("sunset responses report", () => {
     expect(out).not.toContain("hold MCP tokens that have all expired");
   });
 
+  // Production on 2026-12-15, the day after the closure: Resend no longer had the
+  // 11-13 announcement and answered 404 for all 14, which the report called
+  // "lookup failed"; it also still promised the T-7d and T-1d reminders.
+  it("after the closure: aged-out notices are not failures, and no reminder is promised", async () => {
+    const rows = tsv([
+      ["u1", "ada@example.com", "admin", "announce:m-old,week:m-del,final:m-del", "2020-01-01 07:38", "", "0", "2019-12-03 17:48", "expired"],
+      ["u2", "bob@example.org", "user", "announce:m-old2,week:m-bnc", "2020-01-01 07:38", "", "0", "", "none"],
+    ]);
+    const out = await run(
+      {
+        SUNSET_AT: "2020-01-14T12:00:00Z",
+        SUNSET_DELETE_AT: "2020-02-13T12:00:00Z",
+        SUNSET_EMAIL_PROVIDER: "resend",
+        SUNSET_EMAIL_API_KEY: "test-key",
+        SUNSET_RESEND_API: base,
+      },
+      rows,
+    );
+    expect(out).toContain("Sunset responses — closed Tue, 14 Jan 2020, 12:00 UTC");
+    expect(out).toMatch(/announce\s+2 sent\s+2 not found at provider \(HTTP 404\)/);
+    expect(out).toContain("a 404 for an older notice means it aged");
+    expect(out).not.toContain("lookup failed");
+    expect(out).toMatch(/bounced, complained, failed or are suppressed — the notices did not reach them:\n\s+bob…@example\.org/);
+    expect(out).toContain("1 account(s) were sent the email but neither downloaded nor used MCP before the");
+    expect(out).toContain("final dump until 13 Feb 2020. A late request: sunset.sh export <email>.");
+    expect(out).not.toContain("reminders go to them automatically");
+    // The closure server answers every MCP client; token validity no longer means anything.
+    expect(out).not.toContain("can use MCP now");
+    expect(out).not.toContain("working MCP token");
+    expect(out).not.toContain("tokens that have all expired");
+  });
+
+  it("before the closure, once the final reminder is out, it promises no more", async () => {
+    const rows = tsv([["u1", "ada@example.com", "user", "announce:,week:,final:", "2026-11-13 07:38", "", "0", "", "none"]]);
+    const out = await run({ SUNSET_EMAIL_PROVIDER: "disabled" }, rows);
+    expect(out).toContain("the final reminder has gone out, and nothing else reaches them before the closure");
+    expect(out).not.toContain("reminders go to them automatically");
+  });
+
   it("prints nothing to attend to when every notified account responded and can reach MCP", async () => {
     const rows = tsv([
       ["u1", "ada@example.com", "admin", "announce:", "2026-11-13 07:38", "2026-11-14 10:00", "1", "2026-11-15 09:00", "valid"],

@@ -98,6 +98,7 @@ sent retroactively; the next stage covers it.
 ```
 ./scripts/sunset.sh status                      # settings, phase, what is running, latest final dump, timer
 ./scripts/sunset.sh responses [--emails]        # how users responded: delivery, downloads, MCP use (read-only)
+./scripts/sunset.sh export <email>              # after close: a late data request, answered from the final dump
 ./scripts/sunset.sh render                      # render the closure page + nginx config (also done by close)
 ./scripts/sunset.sh close [--dry-run] [--early] # the shutdown itself
 ./scripts/sunset.sh reopen                      # undo close (before purge only)
@@ -154,8 +155,13 @@ by the day of the announcement (90-day default lifetime, `KNOWN_ISSUES
 §0bc`) — the MCP channel reached nobody, and the report now says so. It ends
 with what needs attention: addresses that bounced, accounts that were sent
 the email but have done neither, and accounts the MCP notice cannot reach. Addresses are
-masked unless `--emails`. Run it after each notice stage. What it cannot
-see, by design or by reach:
+masked unless `--emails`. Run it after each notice stage: Resend keeps
+sent-email logs for a limited time, and a notice older than that reads
+`not found at provider (HTTP 404)` — aged out, not failed. On the reference
+instance the announcement was still found 24 days after it was sent and gone
+at 32. After `close` the database is stopped, so `responses` restores the
+latest final dump into a throwaway Postgres and reports from that (see
+`export` below for how). What it cannot see, by design or by reach:
 
 - **Replies.** They go to `EMAIL_REPLY_TO`; read that mailbox. Check where
   it actually forwards before relying on it — on the reference instance it
@@ -163,7 +169,9 @@ see, by design or by reach:
   check costs nothing if an account uses that address: its own notice is a
   test message. On the reference instance both notices to it were
   `delivered`, and neither reached the operator's inbox (2026-12-08,
-  `KNOWN_ISSUES §0bc`).
+  `KNOWN_ISSUES §0bc`). After the closure the same address is the contact
+  for late data requests on the closure page, so it has to be read until
+  purge.
 - **Opens and clicks.** Not tracked (`PRIVACY.md`): a tracking pixel would
   be the first one in the product, Apple Mail and others pre-fetch images so
   the number is noise anyway, and a download is the response that counts.
@@ -185,6 +193,21 @@ so the reminders to it are marked `suppressed` rather than bouncing again
 and do not count against the sender's bounce rate — but nobody at that
 address will hear about the closure by email.
 
+**`export <email>`** — answers a late data request after `close`, with the
+same two files Settings → Your data would have given: the JSON bundle (which
+another External Brain's import reads) and the Markdown rules. It restores
+the latest final dump into a throwaway Postgres whose data directory is a
+tmpfs, so no copy lands on disk (the image declares a volume there, and a
+`docker rm` without `-v` would leave a full copy behind), runs the app's own
+export code against it (`pnpm --filter @brain/worker export:user`), and
+removes the database on exit. The files go into `/root/brain-backups/`
+(mode 600), where `purge` deletes them with the dumps. It needs the repo's
+Node toolchain (`pnpm install`) on the host. Send the files **only to the
+address the account holds**, which the command prints, never to whoever
+asked: a request from another address proves nothing about who owns the data.
+Until 2026-12-15 this step was a sentence in the timeline with no command
+behind it (`KNOWN_ISSUES §0bc`).
+
 **`schedule`** — renders the closure page first (so a setting it cannot use
 fails now, not unattended at the sunset instant), then writes
 `brain-sunset.service` + `brain-sunset.timer` to
@@ -198,14 +221,16 @@ hand instead. `schedule --print` shows the units without installing.
 overrides); an interactive terminal (it is never for agents or timers); the
 `deploy` stack already stopped; and the operator types the web hostname at
 the prompt. It removes the `deploy` project's containers, volumes and
-networks and every file in `/root/brain-backups/`, then re-renders the
+networks and every file in `/root/brain-backups/` (the dumps and any
+`export` files), then re-renders the
 closure page to say the data *was* deleted. It keeps the closure server,
 `.env` and every other compose project, and lists (but does not delete) the
 built images. Run `purge --print` first.
 
 For a scratch rehearsal, every path is overridable: `ENV_FILE`,
 `DEPLOY_PROJECT`, `DEPLOY_COMPOSE_FILE`, `DB_CONTAINER`, `SUNSET_PROJECT`,
-`BACKUP_DIR`, `SUNSET_LOG`.
+`BACKUP_DIR`, `SUNSET_LOG`, and `DB_IMAGE` (the Postgres image the final dump
+is restored into; the `db` service's image by default).
 
 ---
 
@@ -219,7 +244,7 @@ For a scratch rehearsal, every path is overridable: `ENV_FILE`,
 | T-30d + 1h | operator | `./scripts/sunset.sh responses` — bounces, and whether anyone has downloaded yet. |
 | T-7d, T-1d | worker | Reminder emails, automatically. Run `responses` after each. |
 | T | timer (or operator) | `sunset.sh close`. Check `status`, open both hostnames, read `/var/log/brain-sunset.log`. |
-| T … T+30d | operator | Answer late data requests from the final dump (restore into a scratch database, export, email). |
+| T … T+30d | operator | Read the `EMAIL_REPLY_TO` mailbox: the closure page names it for late data requests. Answer one with `sunset.sh export <email>` and send the files to the address the account holds. `responses` still works, from the final dump. |
 | T+30d | operator, at a terminal | `sunset.sh purge --print`, then `purge --confirm-delete-all-data`. |
 | T+30d → | operator | The after-purge checklist below. |
 

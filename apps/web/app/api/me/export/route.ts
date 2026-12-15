@@ -7,11 +7,10 @@
  * data by asking the operator — which a closing instance cannot promise to
  * answer for long (docs/SUNSET.md).
  */
-import { rateLimitCheck, writeAudit } from "@brain/core";
+import { buildUserDataBundle, rateLimitCheck, renderKnowledgeMarkdown, writeAudit } from "@brain/core";
 import { authErrorResponse, getCurrentUserId } from "@/lib/brain/auth";
 import { auditIpFrom } from "@/lib/brain/client-ip";
 import { getRateLimitStore } from "@/lib/brain/rate-limit-store";
-import { buildUserDataBundle, renderKnowledgeMarkdown } from "@/lib/brain/user-data";
 
 export const dynamic = "force-dynamic";
 
