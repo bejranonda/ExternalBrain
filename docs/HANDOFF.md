@@ -114,7 +114,6 @@ still needs a valid certificate for as long as it is served (`SUNSET.md §6`).
 |---|---|---|
 | Native-speaker pass over the new TH/DE strings | v2.24.0 translated onboarding, tokens, settings and errors with AI-written copy; v2.25.0 adds the sunset banner, notice email, Your data page and closure page | `§1` (i18n row), `§0bc` |
 | How MCP clients display the closure server's 410 JSON-RPC error | untested per client. Seen 2026-12-15: Antigravity retries every 5 min (two requests each time), so it treats the 410 as temporary; whether it shows the message is unknown | `§0bc` |
-| Require `AUTH_URL` for every emailed link | forgot-password and invite links still fall back to the request host when it is unset (production sets it) | `§0bb` |
 | Remaining untested surfaces | worker has no test runner; oracle/streaming specs need an LLM key; `/settings/reset-knowledge` and `/admin/*` still English | `§0bb`, `§0ay` |
 | Per-device sign-out / admin "revoke sessions" | Revocation is per user only | `§0az` |
 
