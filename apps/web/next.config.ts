@@ -18,6 +18,11 @@ const config: NextConfig = {
   // typecheck is `pnpm -r typecheck` in CI and pre-commit — skip Next's
   // duplicate pass rather than whack-a-mole each callback site.
   typescript: { ignoreBuildErrors: true },
+  // Since 16.5, `next dev` writes and restores apps/web/AGENTS.md with
+  // generic agent instructions. The repo-root AGENTS.md is the single guide
+  // for agents here; a second, framework-managed one beside it would be
+  // re-created as an untracked file in every contributor's checkout.
+  agentRules: false,
   experimental: {
     serverActions: { bodySizeLimit: "10mb" },
   },

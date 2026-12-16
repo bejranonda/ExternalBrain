@@ -3329,6 +3329,21 @@ sending:
   that morning. `main` has no "require up to date" rule, so #312 was also
   re-run on top of #315 (whose new Prisma payload types the client bump
   could break) before merging.
+- **mermaid 12 and a diagram that had been broken in production
+  (2026-12-16).** Before merging mermaid 12, the 5 tutorial diagrams were
+  rendered in a browser (light and dark) on 11.16.1 and on 12.4.1. All
+  render on both, with no fallback and no console error. On 11, tutorial
+  04's token-lifecycle state diagram clipped "Rotate" into "Rota", laid it
+  over "Revoke", and left out the "Scope change" self-loop. No check could
+  catch that, because the SVG rendered without an error. 12 draws both
+  loops in full. Its flowcharts use right-angled edges and narrower
+  labels, so tutorial 03's is taller.
+- **Next 16.5 writes `apps/web/AGENTS.md`** during `next dev`, with generic
+  agent instructions and an upgrade-reminder block, and restores it if it
+  is deleted. `agentRules: false` in `next.config.ts` removes the rules
+  block. The upgrade block stays (`experimental.agentUpgrade` also drives
+  `next build`'s security-upgrade nudge), and the file is gitignored.
+  The repo-root `AGENTS.md` remains the one guide.
 
 ## 1. Scaffolding-level issues (v0.1+)
 
