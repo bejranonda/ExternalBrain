@@ -5,7 +5,7 @@ agent. It records **current state and what is waiting on whom**; the reasoning
 lives in the documents it links. Update it at the end of a working session
 that changes either.
 
-_Last updated: 2026-12-15 · release **v2.25.2** · the hosted trial closed 2026-12-14; its data is deleted 2027-01-13._
+_Last updated: 2026-12-16 · release **v2.25.2** · the hosted trial closed 2026-12-14; its data is deleted 2027-01-13._
 
 ---
 
@@ -47,7 +47,7 @@ cancels the timer.
 | Deployed | **Closed since 2026-12-14 12:00 UTC.** The `brain-sunset` closure server answers 410 on the loopback ports the stack used; the `deploy` containers are stopped and their volumes kept until purge. Last running versions: `web` v2.25.2, `mcp-server` and `worker` v2.25.0. `sunset.sh reopen` restarts them. Certificates run to 2027-02-26 (MCP) and 2027-03-05 (web) |
 | Schema | latest migration `20261013190000_email_confirm` — v2.25.0 adds none |
 | Dependencies | **Post-closure batch merged 2026-12-15:** the production group #312 (pg-boss 12.41, Prisma client 7.10.1, Next 16.5.1, React 19.3.1, …), the development group #316 (#295 rebased on #312, with the lockfile held to Dependabot's resolved versions; the Prisma CLI matches the client again) plus dompurify 3.5.1, and vitest 5.1.2 #317 (supersedes #298; `magic-string` held at 1.4.5 because 1.5.0 was hours old). `pnpm audit --prod`: **0 critical, 1 high**. The high is `effect` 3.20.0, pinned by `@prisma/config` 7.10.1 (the Prisma CLI's config loader): not reachable at runtime, since the generated client does not import it and no app code does. cross-spawn stays overridden to 7.1.2. mermaid 12.4.1 (supersedes #296, 2026-12-16) after a browser check of all 5 tutorial diagrams: it also fixes tutorial 04's token lifecycle, which mermaid 11 drew clipped and with a loop missing. Still open: #297 (TypeScript 7.0), **blocked upstream**: typescript-eslint 8.76 supports `typescript <6.1`, and its native-compiler path needs TS 7.1 (RC as of 2026-12-16). Retry when typescript-eslint supports a stable 7.1. Dependabot did not answer `@dependabot rebase` on 12-15 for an hour. **Hand-merging two Dependabot lockfiles re-resolves to the newest patch releases:** pin to the versions Dependabot resolved, then restore the carets (`§0bc`). |
-| CI | 8 checks, all required ones green on `main`. CodeRabbit is advisory (`AGENTS.md`). |
+| CI | 8 checks, all required ones green on `main`. CodeRabbit is advisory (`AGENTS.md`). The jobs pull `pgvector/pgvector:pg16` from Docker Hub anonymously. On 2026-12-16 Docker Hub refused some runners (`429` / "too many failed login attempts"), so jobs failed before any test ran. Read the log before debugging: a re-run some minutes later passed. Docker Hub credentials on the service container (`credentials:` in the workflow, plus two repository secrets) would end this. |
 | Host disk | 64 % used, 27 GB free (2026-12-15), down from 74 % on 12-07 as the other project on the machine cleared its files. No longer pressing. Brain's own images (`deploy-*:rollback-*`) go with the after-purge cleanup; the build cache is shared with that project, so it is not pruned from here. Keep the final dump until purge. |
 
 What each release fixed, and how it was verified on the live instance:
