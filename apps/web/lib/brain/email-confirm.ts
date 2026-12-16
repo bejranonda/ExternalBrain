@@ -31,6 +31,7 @@ import {
   sendEmail,
 } from "@brain/core";
 import { hashSecret } from "@brain/core/secret-hash";
+import { emailLinkOrigin } from "./email-link-origin";
 import { proveEmailOwnership } from "./email-ownership";
 import { verifyUserCredential } from "./user-credentials";
 
@@ -38,13 +39,10 @@ const log = getLogger("email-confirm");
 
 export const CONFIRM_TTL_MS = 24 * 60 * 60 * 1000;
 
-function confirmLinkBase(): string | null {
-  return process.env.AUTH_URL?.trim().replace(/\/$/, "") || null;
-}
 
 /** Whether new self-registrations must confirm their email. */
 export function confirmationEnabled(): boolean {
-  return isEmailConfigured() && confirmLinkBase() !== null;
+  return isEmailConfigured() && emailLinkOrigin() !== null;
 }
 
 /** Whether this account's password sign-in must wait for confirmation. */
@@ -65,7 +63,7 @@ export async function issueEmailConfirmation(
   email: string,
   now: Date = new Date(),
 ): Promise<{ sent: boolean }> {
-  const webUrl = confirmLinkBase();
+  const webUrl = emailLinkOrigin();
   if (!webUrl) return { sent: false };
   const rawToken = crypto.randomBytes(32).toString("base64url");
   const expiresAt = new Date(now.getTime() + CONFIRM_TTL_MS);
