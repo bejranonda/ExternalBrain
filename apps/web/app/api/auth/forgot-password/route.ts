@@ -17,8 +17,11 @@
  *     (User + API token, no password) bootstraps its first password.
  *  3. Write audit row: user.password_reset_request (targetId = userId or null).
  *
- * If email-sending is disabled (EMAIL_PROVIDER != "resend") or delivery fails,
- * the token is still created, but only its SHA-256 hash is persisted — the raw
+ * The email is sent only when AUTH_URL is set: the link is never built from
+ * the request's Host header (lib/brain/email-link-origin.ts).
+ *
+ * If email-sending is disabled (EMAIL_PROVIDER != "resend"), AUTH_URL is
+ * unset, or delivery fails, the token is still created, but only its SHA-256 hash is persisted — the raw
  * value is unrecoverable from the database by design (KNOWN_ISSUES §0w).
  *
  * The log then records the userId and a non-usable hash prefix, so an operator
@@ -48,6 +51,7 @@ import crypto from "crypto";
 import { hashSecret } from "@brain/core/secret-hash";
 import { envFlag } from "@brain/core/env";
 import { clientIpFrom } from "@/lib/brain/client-ip";
+import { emailLinkOrigin } from "@/lib/brain/email-link-origin";
 
 const log = getLogger("forgot-password");
 
@@ -62,14 +66,6 @@ const GENERIC_OK = {
   message:
     "If an account with that email exists, a password reset link has been sent.",
 };
-
-function getWebUrl(req: Request): string {
-  const url = new URL(req.url);
-  return (
-    process.env.AUTH_URL?.replace(/\/$/, "") ||
-    `${url.protocol}//${url.host}`
-  );
-}
 
 export async function POST(req: Request): Promise<Response> {
   // --- Rate limit ---
@@ -139,8 +135,10 @@ export async function POST(req: Request): Promise<Response> {
   });
 
   // --- Send email (if configured) ---
-  const webUrl = getWebUrl(req);
-  const resetLink = `${webUrl}/reset-password?token=${rawToken}`;
+  // Without AUTH_URL the link is a bare path: fine for the operator reading a
+  // log line, never put in an email (see emailLinkOrigin).
+  const origin = emailLinkOrigin();
+  const resetLink = `${origin ?? ""}/reset-password?token=${rawToken}`;
 
   // Fails closed. Without the flag the log carries a correlatable but
   // UNUSABLE prefix of the hash — enough to match an audit row, useless to
@@ -151,7 +149,14 @@ export async function POST(req: Request): Promise<Response> {
       ? { resetLink: link, sensitive: true as const }
       : { tokenIdHash: hashSecret(rawToken).slice(0, 16) };
 
-  if (isEmailConfigured()) {
+  if (isEmailConfigured() && !origin) {
+    log.error(
+      { userId: user.id, ...linkFields(resetLink), expiresAt: expiresAt.toISOString() },
+      "AUTH_URL is not set, so no password reset email was sent: the link would " +
+        "have to come from the request's Host header, which the client chooses. " +
+        "Set AUTH_URL to this instance's public URL.",
+    );
+  } else if (isEmailConfigured()) {
     const tpl = passwordResetEmail({
       userName: user.name ?? user.email,
       resetLink,

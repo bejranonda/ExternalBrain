@@ -2766,7 +2766,7 @@ A self-review of the first version found what the tests had not:
 - **The link was built from the request `Host` when `AUTH_URL` was unset** —
   a forged Host on resend would mail the owner a link to another server,
   token included. The gate now requires `AUTH_URL`; `forgot-password` and
-  invite emails still fall back to the request host (open row below).
+  invite emails followed on 2026-12-16 (row below).
 - **The operator's env login adopted an unproven row with the admin
   address** and promoted it, leaving the registrant's password working
   (pre-existing). It now evicts them first: `proveEmailOwnership` plus
@@ -2786,7 +2786,7 @@ mail-less self-host is never stranded.
 | Dead deployed-brain suite (`apps/web/tests/e2e/`) made a bare `pnpm e2e` fail | `playwright.config.ts` | removed |
 | ~20 DB-gated suites would skip green if the CI database broke | `ci.yml`, `turbo.json` | fixed — `REQUIRE_TEST_DB=1` canary. The first version was inert: turbo's strict env mode stripped the undeclared variable (CodeRabbit). Now declared on the `test` task and verified failing through turbo |
 | No automated dependency updates | `.github/dependabot.yml` | fixed — weekly, grouped, ≤5 open PRs |
-| `forgot-password` / invite links fall back to the request host when `AUTH_URL` is unset | `api/auth/forgot-password`, `api/orgs/[orgId]/invites` | open — production sets `AUTH_URL`; make it required for every emailed link |
+| `forgot-password` / invite links fell back to the request host when `AUTH_URL` was unset | `api/auth/forgot-password`, `api/orgs/[orgId]/invites` | fixed 2026-12-16 — every emailed link comes from `emailLinkOrigin()` (`AUTH_URL` or nothing). Without `AUTH_URL` no reset or invite email is sent: the reset logs an error naming the setting, and the invite link goes back only to the admin who asked. `email-link-origin.test.ts` sends each request with a forged Host; on the old routes its two "without AUTH_URL" cases fail |
 | Worker has no test runner; no coverage collected | `apps/worker` | open |
 
 **What a visitor saw (v2.24.0).** An invitee whose link had expired read

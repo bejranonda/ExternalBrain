@@ -604,6 +604,8 @@ Resolved 2026-04-23. NextAuth v5's `signOut({ redirectTo: "..." })` in a server 
 
 **When to override it to `false`:** the Brain container is directly internet-exposed with no reverse proxy, AND the hostname/port must match `AUTH_URL` exactly. In that setup an attacker who can spoof the `Host` header could theoretically trick NextAuth's callback redirect logic. Production deployments that hit this edge case should set `AUTH_TRUST_HOST="false"` in the env AND pin `AUTH_URL` to the canonical URL — though if you're on a real internet IP without a proxy, you probably have bigger problems than the Host header.
 
+Emailed links do not depend on this setting. Password reset, invite and signup-confirmation links are built only from `AUTH_URL` (`lib/brain/email-link-origin.ts`), never from the request's `Host`: a forged Host must not put a live token in a link to another server. With `AUTH_URL` unset, those emails are not sent (`KNOWN_ISSUES.md §0bb`, closed 2026-12-16).
+
 ### Legacy `/api/auth/signout` bookmarks
 
 We cannot safely override `/api/auth/signout` with our own handler — it's captured by NextAuth's catch-all `[...nextauth]` route, and shadowing it would break the underlying signout mechanism our own `/signout` page relies on. If a user has bookmarked the old URL, they'll still land on NextAuth's default confirmation page (which 500's in the misconfigured case but works fine once `AUTH_TRUST_HOST` / `AUTH_SECRET` are set). Tell them to use `/signout` instead; or put a link to it in any operator-facing dashboard.
@@ -801,7 +803,6 @@ VM deployment (use `scripts/setup-backup-replicate.sh`).
 - **No self-service admin role UI.** Admin promotion is via `ADMIN_EMAILS` env; demotion is SQL. Tracked in KNOWN_ISSUES.
 - **Vouchers are not scoped to emails.** A voucher can be redeemed by any email that knows the code. An email-pinned voucher (`emailAllowlist String[]`) is a natural next step; current model supports it with a schema addition.
 - **`/api/auth/*` is still exempt from the proxy limiter** (an OAuth callback must not 429 on a cold deploy). Password guessing through it is covered since v2.21.0 — the limit lives inside the credentials `authorize()`, which both the sign-in action and the direct callback run.
-- **Emailed links other than signup confirmation fall back to the request host when `AUTH_URL` is unset** (forgot-password, invites). Production sets `AUTH_URL`; the confirmation gate refuses to run without it (`KNOWN_ISSUES.md §0bb`).
 - **No CAPTCHA on voucher entry.** A brute-forcer that enumerates short codes is plausible. Mitigated by the 8-char alphanumeric space (≥ 10^10 possibilities per prefix) but a rate-limit on voucher-validate attempts is cheap defense.
 - **Session revocation is per user, not per session.** Since v2.22.0 `User.sessionsRevokedAt` signs out every web session that authenticated before it (set by a password reset); there is no "sign out this one device" and no admin button for it yet.
 

@@ -2,8 +2,8 @@
  * GET  /api/orgs/:orgId/invites — list active invites (owner/admin only)
  * POST /api/orgs/:orgId/invites — create an invite (owner/admin only)
  *
- * POST returns the invite record plus a copyable invite link, and now
- * optionally sends an email if EMAIL_PROVIDER is configured.
+ * POST returns the invite record plus a copyable invite link, and also
+ * emails it when EMAIL_PROVIDER and AUTH_URL are both configured.
  * Response includes `emailSent: boolean` so the UI can render
  * "✓ Sent to <email>" instead of just the copyable link.
  * If email sending fails, the invite is still returned — no failure regression.
@@ -11,6 +11,7 @@
 import { db } from "@brain/db";
 import { z } from "zod";
 import { authErrorResponse, getCurrentUserId } from "@/lib/brain/auth";
+import { emailLinkOrigin } from "@/lib/brain/email-link-origin";
 import {
   requireOrgMember,
   listOrgInvites,
@@ -29,12 +30,11 @@ const createSchema = z.object({
   role: z.enum(["owner", "admin", "member"]).default("member"),
 });
 
-function getWebUrl(req: Request): string {
+// The copyable link goes back to the admin who asked, so their own request
+// origin is fine for it. The email needs AUTH_URL (see emailLinkOrigin).
+function requestOrigin(req: Request): string {
   const url = new URL(req.url);
-  return (
-    process.env.AUTH_URL?.replace(/\/$/, "") ||
-    `${url.protocol}//${url.host}`
-  );
+  return `${url.protocol}//${url.host}`;
 }
 
 export async function GET(
@@ -100,13 +100,18 @@ export async function POST(
       }),
     ]);
 
-    const webUrl = getWebUrl(req);
-    const link = `${webUrl}/accept-invite?token=${token}`;
+    const origin = emailLinkOrigin();
+    const link = `${origin ?? requestOrigin(req)}/accept-invite?token=${token}`;
 
     let emailSent = false;
 
-    // Only attempt if EMAIL_PROVIDER is configured (non-disabled)
-    if (isEmailConfigured() && invite) {
+    if (isEmailConfigured() && invite && !origin) {
+      log.warn(
+        { inviteId },
+        "AUTH_URL is not set, so the invite was not emailed; the link is returned " +
+          "for manual handoff. Set AUTH_URL to this instance's public URL.",
+      );
+    } else if (isEmailConfigured() && invite) {
       const inviterName = inviter?.name ?? inviter?.email ?? "A team member";
       const orgName = org?.name ?? orgId;
       const tpl = inviteEmail({
