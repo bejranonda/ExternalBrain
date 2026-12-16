@@ -54,6 +54,12 @@ GEMINI.local.md
 AGENTS.local.md
 docs/internal/
 
+# Next.js (16.5+) writes and restores this during `next dev` / `next build`:
+# its upgrade-reminder block (experimental.agentUpgrade, default "security").
+# The repo-root AGENTS.md is the guide; `agentRules: false` in next.config.ts
+# keeps the rest of Next's agent block out of it.
+apps/web/AGENTS.md
+
 # Ad-hoc verification screenshots (Playwright MCP), never for commit
 *-current.png
 *-after.png
