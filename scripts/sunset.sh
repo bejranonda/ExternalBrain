@@ -497,6 +497,19 @@ blast_radius() {
   find "$BACKUP_DIR" -maxdepth 1 -type f -printf '  %p (%s bytes)\n' 2>/dev/null || true
   echo "== images (not deleted; no user data — remove by hand if wanted)"
   docker images --format '  {{.Repository}}:{{.Tag}}' | grep -E "^  $DEPLOY_PROJECT-" || echo "  none"
+  # A dump restored into a plain `docker run postgres` leaves its data in an
+  # anonymous volume (the image declares one) that no compose label marks:
+  # purge cannot tell whose it is, so it lists them and deletes none.
+  echo "== NOT deleted: unattached volumes holding a Postgres data directory"
+  echo "   (a dump restored by hand leaves one; check what each holds, then docker volume rm it)"
+  local v m found=0
+  for v in $(docker volume ls -q --filter dangling=true); do
+    m="$(docker volume inspect -f '{{.Mountpoint}}' "$v")"
+    [[ -f "$m/PG_VERSION" || -f "$m/pgdata/PG_VERSION" ]] || continue
+    docker volume inspect -f '  {{.Name}}  created {{.CreatedAt}}' "$v"
+    found=1
+  done
+  (( found == 1 )) || echo "  none"
   echo "Kept: the $SUNSET_PROJECT closure server, .env, and every other compose project."
 }
 

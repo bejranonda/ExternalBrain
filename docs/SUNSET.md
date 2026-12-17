@@ -236,6 +236,16 @@ closure page to say the data *was* deleted. It keeps the closure server,
 `.env` and every other compose project, and lists (but does not delete) the
 built images. Run `purge --print` first.
 
+It also lists, and does not delete, **unattached volumes that hold a Postgres
+data directory**. A dump restored by hand into a plain `docker run postgres`
+container leaves one: the image declares a volume for its data directory, a
+`docker rm` without `-v` keeps it, and no compose label says whose it is, so
+`purge` cannot know whether it is this instance's data. On the reference host
+on 2026-12-17 there were 12, from test databases made between April and
+December: 10 held only test addresses (none shared a domain with a real
+account) and 2 had no tables. A copy of real data left this way would outlive
+the deletion date the notices promised.
+
 For a scratch rehearsal, every path is overridable: `ENV_FILE`,
 `DEPLOY_PROJECT`, `DEPLOY_COMPOSE_FILE`, `DB_CONTAINER`, `SUNSET_PROJECT`,
 `BACKUP_DIR`, `SUNSET_LOG`, and `DB_IMAGE` (the Postgres image the final dump
@@ -265,6 +275,7 @@ is restored into; the `db` service's image by default).
 - [ ] Revoke the email provider key (Resend) and remove the sending domain if nothing else uses it.
 - [ ] Delete the GitHub OAuth app (`AUTH_GITHUB_ID`).
 - [ ] Delete any off-host backup copies (if the `backup-replicate` profile was ever enabled) — `purge` only sees this host.
+- [ ] Remove the unattached Postgres volumes `purge --print` listed under "NOT deleted", after checking each one is yours (`docker volume rm <name>`). Any that holds a restored copy of this instance's data is user data like the rest.
 - [ ] Keep TLS renewal working **for as long as the closure page is served** — an expired certificate turns the 410 page into a browser error. The `prod-drift` workflow's endpoints job keeps checking both certificates daily and treats the closure server's 410 as closed-on-purpose (`CICD.md`).
 - [ ] When the page has served its purpose (a few months), stop the closure server (`docker compose -p brain-sunset -f deploy/sunset/docker-compose.sunset.yml down`), remove the nginx sites and certificates, and delete the DNS records. Then delete the `BRAIN_DEPLOY_URL` and `BRAIN_MCP_URL` repository secrets, or the daily check fails on hosts that are gone.
 - [ ] Then remove `.env` — it still holds the secrets above.

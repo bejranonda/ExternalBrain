@@ -3369,6 +3369,21 @@ sending:
   `chmod`, first match wins, print the typed address) each fail exactly one
   test. Like the web suites it skips without a database, and fails instead
   when `REQUIRE_TEST_DB=1` (CI).
+- **The anonymous-volume trap had already fired 12 times (2026-12-17).**
+  Removing this session's test database turned up 12 unattached volumes,
+  each a Postgres 16 data directory, created between 2026-04-30 and
+  2026-12-01 by earlier test databases started with a plain `docker run`
+  and removed without `-v`. Checked without reading any row: 10 hold the
+  Brain schema and only test addresses (up to 952 distinct per volume,
+  table files and `pg_wal` both read; none shares a domain with any of the
+  5 domains in the final dump's `User` table), and 2 hold no tables. So no real
+  account outlives the deletion date this way. But `purge` removes only
+  volumes with the `deploy` compose label, so a hand-restored copy of real
+  data would have survived it unnoticed. `purge --print` and `purge` now
+  list unattached Postgres volumes under "NOT deleted", and the after-purge
+  checklist says to remove them (`SUNSET.md §4`, `§6`). Purge itself does
+  not delete them, because an unlabelled volume could belong to another
+  project on the host.
 
 ## 1. Scaffolding-level issues (v0.1+)
 

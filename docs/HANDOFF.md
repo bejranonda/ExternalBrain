@@ -88,7 +88,10 @@ These cannot be done from the repo:
    reply: `./scripts/sunset.sh export <their address>` and attach both
    files. The harness refuses this send to the agent (`§0bc`).
    **From 2027-01-13: `./scripts/sunset.sh purge`** at a terminal (`--print`
-   first), then the after-purge checklist (`SUNSET.md §6`).
+   first), then the after-purge checklist (`SUNSET.md §6`). `--print` also
+   lists 12 unattached Postgres volumes under "NOT deleted": test databases
+   from April–December, checked on 2026-12-17 to hold no real account
+   (`§0bc`). Remove them with `docker volume rm` once you have looked.
 1. **Set `SENTRY_DSN`.** Error reporting is wired and verified (a DSN makes
    `web.sentry_init {enabled:true}` appear; compose delivers it to all three
    services), but no Sentry project exists yet. Create one, put the DSN in
