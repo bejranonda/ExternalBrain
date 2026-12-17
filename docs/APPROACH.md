@@ -3704,4 +3704,13 @@ a row names a verb ("export", "restore", "notify"), find the code that does
 it and check that the code still runs then. A row with no command in it is a
 promise, and nothing tests a promise.
 
-Full instance: `KNOWN_ISSUES.md §0bc` (2026-12-15).
+Fixing a trap's next instance is half the fix. Two days later, a sweep of
+the host's unattached volumes found the same trap had already fired 12 times
+since April: test databases started with a plain `docker run` and removed
+without `-v`. None held a real account (checked by comparing address
+domains with the final dump's, counts only), but nothing would have said so
+if one had, and `purge` does not touch a volume with no compose label. It now
+lists them. When you find a trap, also look for the instances it has
+already left behind.
+
+Full instance: `KNOWN_ISSUES.md §0bc` (2026-12-15, 2026-12-17).

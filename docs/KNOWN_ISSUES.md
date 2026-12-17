@@ -2550,7 +2550,7 @@ since v2.20.4.
 | **Pre-account takeover**: register/voucher-claim never verify email ownership, GitHub sign-in links to that row by email, and `reset-password` does not revoke MCP tokens | `api/auth/register`, `auth.ts` | **fixed (v2.22.0)** — `§0az` |
 | `brain_retire_knowledge` reach exceeds MCP read parity (scope `"all"` admits a teammate's `project`-visibility row) and ignores a project-scoped token's project | `knowledge-retire.ts` | **fixed (v2.23.0)** — a teammate's row now needs a named replacement, and the token's project is enforced (`§0ba`) |
 | Node 20 runtime is past EOL (April 2026) | Dockerfiles, CI | fixed (v2.22.0) — Node 24 LTS (`§0az`) |
-| `lint` runs in no workflow; no dependabot/renovate; 20 of 31 Playwright specs run in no workflow; the worker has no test runner | CI | open |
+| `lint` runs in no workflow; no dependabot/renovate; 20 of 31 Playwright specs run in no workflow; the worker has no test runner | CI | lint, Dependabot and 15 of the specs fixed in v2.24.0 (`§0bb`); the worker has a runner since 2026-12-17 (`§0bc`) |
 | `brain_ask_oracle` truncates silently: `minimal` is capped at 256 output tokens (`MAX_TOKENS_BY_LEVEL`) and the response carries no stop reason, so an agent reads a mid-sentence cut ("Two related cautions: verify you") as the whole answer. Found on prod during the v2.21.0 deploy check | `packages/core/src/oracle.ts` | fixed (v2.21.1) — `truncated` on the REST, SSE and MCP responses, read from Anthropic `stop_reason` / OpenAI `finish_reason` on all four call paths; the webapp shows a notice under the answer. `oracle-truncation.test.ts` pins each path (fails 4/8 with detection removed) |
 | Sign-in / reset error banners are hard-coded English (`ERROR_MESSAGES` in `signin/page.tsx`), so a ไทย/DE visitor gets the throttle message in English — same debt class as the dashboard section labels in `§1` | `apps/web/app/signin/page.tsx` | fixed (v2.21.1) — `auth.errors.*` in all three locales (sign-in, reset, forgot-password "sent" copy); the `?error=` code is looked up only as an own key of the English table, never as a free path |
 
@@ -2787,7 +2787,7 @@ mail-less self-host is never stranded.
 | ~20 DB-gated suites would skip green if the CI database broke | `ci.yml`, `turbo.json` | fixed — `REQUIRE_TEST_DB=1` canary. The first version was inert: turbo's strict env mode stripped the undeclared variable (CodeRabbit). Now declared on the `test` task and verified failing through turbo |
 | No automated dependency updates | `.github/dependabot.yml` | fixed — weekly, grouped, ≤5 open PRs |
 | `forgot-password` / invite links fell back to the request host when `AUTH_URL` was unset | `api/auth/forgot-password`, `api/orgs/[orgId]/invites` | fixed 2026-12-16 — every emailed link comes from `emailLinkOrigin()` (`AUTH_URL` or nothing). Without `AUTH_URL` no reset or invite email is sent: the reset logs an error naming the setting, and the invite link goes back only to the admin who asked. `email-link-origin.test.ts` sends each request with a forged Host; on the old routes its two "without AUTH_URL" cases fail |
-| Worker has no test runner; no coverage collected | `apps/worker` | open |
+| Worker has no test runner; no coverage collected | `apps/worker` | runner fixed 2026-12-17 — vitest, one DB-gated suite for `export:user` (`§0bc`); the job handlers inside `index.ts`'s `main()` still have no test, and no package collects coverage |
 
 **What a visitor saw (v2.24.0).** An invitee whose link had expired read
 `INVITE_EXPIRED`; settings pages showed `forbidden` or `HTTP 500`; a dashboard
@@ -2866,7 +2866,7 @@ Found while building it:
 | The notice send log ignored the date, so a postponed sunset would never be re-announced; an overrunning job could re-send | `sunset-notices.ts` | fixed — record keyed by stage and instant, re-read before each send |
 | A bare-date `SERVICE_SUNSET_AT` was accepted by the app but rejected by the closure renderer, so the scheduled close would fail at the instant | `sunset.ts`, `sunset.sh` | fixed — instants need time and zone everywhere; `schedule` renders first |
 | The import result reads "1 were already here" for a single rule (no plural forms in the dictionary) | `data.imported` | open, cosmetic |
-| How each MCP client displays the closure server's 410 JSON-RPC error | — | unverified |
+| How each MCP client displays the closure server's 410 JSON-RPC error | — | checked 2026-12-17 for Claude Code and the TypeScript SDK: both show the whole sentence (record below). Other clients unverified |
 | The email, banner and closure page add AI-written Thai and German | — | awaits the native-speaker pass (§1) |
 
 **The MCP certificate expired on 2026-11-03 — the second time this year — and
@@ -3344,6 +3344,46 @@ sending:
   block. The upgrade block stays (`experimental.agentUpgrade` also drives
   `next build`'s security-upgrade nudge), and the file is gitignored.
   The repo-root `AGENTS.md` remains the one guide.
+- **What MCP clients show of the closure (2026-12-17).** This session's
+  own Brain connection still pointed at the closed server. A tool call in
+  a Claude Code session that had connected before the close failed with the
+  closure sentence word for word, and `claude mcp get brain` reported
+  "Failed to connect" with the sentence as the issue (and its own
+  `claude mcp remove brain -s user` hint). The official TypeScript SDK
+  client (Streamable HTTP, 1.32) throws `StreamableHTTPError` 410 whose
+  message carries the whole JSON body. Over the legacy SSE transport the
+  SDK reports only "Non-200 status code (410)"; Brain never served SSE, so
+  no configured client takes that path. In the access log (aggregate) an
+  `antigravity-client/1.5.31` sent 195 `POST /mcp` from 12-15 09:25 to
+  12-16 02:53 UTC, about every 5 minutes, then stopped. It treated 410 as
+  temporary; whether its user saw the sentence is unknown. Nothing reached
+  the MCP host on 12-17.
+- **The worker got a test runner (2026-12-17).** `export:user` (the late
+  data request command) had none: `apps/worker` had no `test` script, so
+  `turbo run test` skipped it. Its suite runs the CLI as `sunset.sh` does,
+  a child process with only `DATABASE_URL` set, so a new import that needs
+  more of the environment fails here rather than at the one run that
+  matters. It covers a case-insensitive match, the exact address winning
+  over a case twin, refusal of an ambiguous spelling, mode 600 kept on a
+  re-run, and the printed address being the stored one. Three mutants (no
+  `chmod`, first match wins, print the typed address) each fail exactly one
+  test. Like the web suites it skips without a database, and fails instead
+  when `REQUIRE_TEST_DB=1` (CI).
+- **The anonymous-volume trap had already fired 12 times (2026-12-17).**
+  Removing this session's test database turned up 12 unattached volumes,
+  each a Postgres 16 data directory, created between 2026-04-30 and
+  2026-12-01 by earlier test databases started with a plain `docker run`
+  and removed without `-v`. Checked without reading any row: 10 hold the
+  Brain schema and only test addresses (up to 952 distinct per volume,
+  table files and `pg_wal` both read; none shares a domain with any of the
+  5 domains in the final dump's `User` table), and 2 hold no tables. So no real
+  account outlives the deletion date this way. But `purge` removes only
+  volumes with the `deploy` compose label, so a hand-restored copy of real
+  data would have survived it unnoticed. `purge --print` and `purge` now
+  list unattached Postgres volumes under "NOT deleted", and the after-purge
+  checklist says to remove them (`SUNSET.md §4`, `§6`). Purge itself does
+  not delete them, because an unlabelled volume could belong to another
+  project on the host.
 
 ## 1. Scaffolding-level issues (v0.1+)
 
