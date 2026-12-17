@@ -12,6 +12,7 @@
     "eval:kea": "tsx src/eval-kea.ts",
     "export:user": "tsx src/export-user-data.ts",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "clean": "rm -rf dist .turbo"
   },
   "dependencies": {
@@ -24,6 +25,7 @@
   "devDependencies": {
     "@types/node": "^25.0.0",
     "tsx": "^4.23.15",
-    "typescript": "^6.0.0"
+    "typescript": "^6.0.0",
+    "vitest": "^5.1.2"
   }
 }
