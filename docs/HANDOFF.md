@@ -5,7 +5,7 @@ agent. It records **current state and what is waiting on whom**; the reasoning
 lives in the documents it links. Update it at the end of a working session
 that changes either.
 
-_Last updated: 2026-12-16 · release **v2.25.2** · the hosted trial closed 2026-12-14; its data is deleted 2027-01-13._
+_Last updated: 2026-12-17 · release **v2.25.2** · the hosted trial closed 2026-12-14; its data is deleted 2027-01-13._
 
 ---
 
@@ -113,8 +113,8 @@ still needs a valid certificate for as long as it is served (`SUNSET.md §6`).
 | Item | Why | Where tracked |
 |---|---|---|
 | Native-speaker pass over the new TH/DE strings | v2.24.0 translated onboarding, tokens, settings and errors with AI-written copy; v2.25.0 adds the sunset banner, notice email, Your data page and closure page | `§1` (i18n row), `§0bc` |
-| How MCP clients display the closure server's 410 JSON-RPC error | untested per client. Seen 2026-12-15: Antigravity retries every 5 min (two requests each time), so it treats the 410 as temporary; whether it shows the message is unknown | `§0bc` |
-| Remaining untested surfaces | worker has no test runner; oracle/streaming specs need an LLM key; `/settings/reset-knowledge` and `/admin/*` still English | `§0bb`, `§0ay` |
+| How other MCP clients display the closure server's 410 JSON-RPC error | Claude Code and the TypeScript SDK client show the whole sentence (checked 2026-12-17). Antigravity treated the 410 as temporary and retried every 5 min for 17 h (12-15 09:25 → 12-16 02:53 UTC); whether it showed the sentence is unknown. Matters only to a fork that closes its own instance | `§0bc` |
+| Remaining untested surfaces | worker job handlers (inline in `index.ts`'s `main()`; the worker has a runner since 2026-12-17, with one suite for `export:user`); oracle/streaming specs need an LLM key; `/settings/reset-knowledge` and `/admin/*` still English | `§0bb`, `§0ay` |
 | Per-device sign-out / admin "revoke sessions" | Revocation is per user only | `§0az` |
 
 ## Unattended runs

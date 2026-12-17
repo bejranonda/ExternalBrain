@@ -89,7 +89,14 @@ sent retroactively; the next stage covers it.
   your own Brain.
 - `https://<mcp host>/…` — every path (including `/mcp` and `/health`)
   answers 410 with a JSON-RPC error whose `message` says the same in one
-  sentence, so an MCP client shows something readable.
+  sentence, so an MCP client shows something readable. Checked on
+  2026-12-17: Claude Code shows the whole sentence both ways — a tool call
+  in a session that connected before the close fails with it, and
+  `claude mcp list`/`get` reports "Failed to connect" with it as the issue.
+  The official TypeScript SDK client (Streamable HTTP) carries it in the
+  error message, so any client that prints that error shows it. A client
+  may still treat the 410 as temporary and keep retrying (one Antigravity
+  client did for 17 hours, `KNOWN_ISSUES §0bc`).
 
 ---
 
@@ -206,7 +213,9 @@ Node toolchain (`pnpm install`) on the host. Send the files **only to the
 address the account holds**, which the command prints, never to whoever
 asked: a request from another address proves nothing about who owns the data.
 Until 2026-12-15 this step was a sentence in the timeline with no command
-behind it (`KNOWN_ISSUES §0bc`).
+behind it (`KNOWN_ISSUES §0bc`). `apps/worker/src/__tests__/export-user-data.test.ts`
+runs the export command the way `export` does, as a child process with only
+`DATABASE_URL` set.
 
 **`schedule`** — renders the closure page first (so a setting it cannot use
 fails now, not unattended at the sunset instant), then writes
