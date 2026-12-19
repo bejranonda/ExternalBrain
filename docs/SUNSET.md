@@ -96,7 +96,9 @@ sent retroactively; the next stage covers it.
   The official TypeScript SDK client (Streamable HTTP) carries it in the
   error message, so any client that prints that error shows it. A client
   may still treat the 410 as temporary and keep retrying (one Antigravity
-  client did for 17 hours, `KNOWN_ISSUES §0bc`).
+  client did for 17 hours, `KNOWN_ISSUES §0bc`). Expect clients for weeks:
+  on the reference instance, newer Antigravity versions were still calling
+  five days after the close, at the rhythm of someone working.
 
 ---
 
@@ -263,7 +265,7 @@ is restored into; the `db` service's image by default).
 | T-30d + 1h | operator | `./scripts/sunset.sh responses` — bounces, and whether anyone has downloaded yet. |
 | T-7d, T-1d | worker | Reminder emails, automatically. Run `responses` after each. |
 | T | timer (or operator) | `sunset.sh close`. Check `status`, open both hostnames, read `/var/log/brain-sunset.log`. |
-| T … T+30d | operator | Read the `EMAIL_REPLY_TO` mailbox: the closure page names it for late data requests. Answer one with `sunset.sh export <email>` and send the files to the address the account holds. `responses` still works, from the final dump. |
+| T … T+30d | operator | Read the `EMAIL_REPLY_TO` mailbox: the closure page names it for late data requests, and it is the only way back for someone whose MCP client is still configured. Send a test message to it once after the close. Answer one with `sunset.sh export <email>` and send the files to the address the account holds. `responses` still works, from the final dump. |
 | T+30d | operator, at a terminal | `sunset.sh purge --print`, then `purge --confirm-delete-all-data`. |
 | T+30d → | operator | The after-purge checklist below. |
 

@@ -88,6 +88,8 @@ Invariant violations are bugs, not features. Fix the violation; do not loosen th
 
 Run `pnpm turbo run test` before every commit. A red test blocks merge. If you add a pure helper (parser, scorer, renderer), add at least one test in the same PR.
 
+**A command an operator runs once is tested the way that run happens.** `export:user` runs after a closure, from `sunset.sh`, with only `DATABASE_URL` set. Its suite (`apps/worker/src/__tests__/export-user-data.test.ts`) starts it as a child process with that same environment, rather than importing it into a test process that has the whole `.env`. A new import that needs more configuration then fails in CI, not at the one run that matters. Check each assertion with a mutant: three deliberate breaks each failed exactly one test (`KNOWN_ISSUES §0bc`, 2026-12-17).
+
 **Adding or touching a monitor/watchdog? Verify what it reads, not just that it fires.** Dispatching it and watching it open an issue proves the plumbing (schedule registered, HTTP works, comparison runs) — it proves nothing about whether the input is the right input. The `prod-drift` watchdog passed that firing test and still polled the **dev** host for months, so the alarm titled "production is behind main" had never read production (`KNOWN_ISSUES §0al`). The check is one line and belongs in the same PR: read the value the monitor reports, independently query the system you believe it watches, and confirm they describe the same thing. Beware the specific trap that hid this one — a monitor pointed at the wrong target often still emits *plausible* alarms, and a plausible alarm agreeing with something you already believe is the weakest possible evidence that it is wired correctly. Where the target is a secret, emit a non-secret discriminator in the alert body so a reader can tell which system was measured without repo-admin access.
 
   **The implemented pattern, reusable for any new monitor:** (1) the monitored system *declares its own identity* on the endpoint being polled — `/api/healthz` returns `environment` from `BRAIN_DEPLOY_ENV`; (2) the monitor *asserts* that identity against a readable, non-secret statement of intent (`vars.BRAIN_EXPECT_DEPLOY_ENV`) and **fails red on mismatch**, so pointing it at the wrong box is an error rather than a plausible alarm; (3) an *absent* identity maps to "cannot verify" and suppresses the alarm — fail-safe, never a default that lets an unconfigured host certify itself; and (4) the alert body **names the identity it measured**. Give the declared-identity field a test: it is a contract read from outside the repo, so dropping it otherwise degrades the monitor to silence. Do **not** reuse a pre-existing environment label for (1) without checking its real value on every host — this project's prod `.env` says `ENVIRONMENT=dev`, and reusing it would have made the guard certify production as dev.
@@ -711,6 +713,19 @@ Reviewer checklist:
   sat in `SUNSET.md` for a month with nothing behind it. The export code
   lived in the web app the closure stops, and a by-hand restore left a full
   copy of the data in an anonymous Docker volume (`APPROACH §5co`).
+- **A throwaway database leaves nothing behind.** Start any scratch
+  Postgres, test databases included, with `--tmpfs /var/lib/postgresql/data`
+  and remove it with `docker rm -f -v`: the image declares a volume for its
+  data directory, and a plain `docker rm` keeps it. When you find a trap
+  like this, look for what it has already left (`docker volume ls -f
+  dangling=true`). On 2026-12-17 there were 12, from April onwards, and
+  `purge` would have missed every one (`APPROACH §5co`, `SUNSET.md §4`).
+- **Write the time an observation was made, not only the day.** "Nothing
+  reached the MCP host on 12-17" came from a log read at 05:35 UTC, and
+  128 requests arrived over the next two days. Before calling log traffic a
+  bot or a person, look at the gaps between requests: a fixed interval
+  around the clock is a timer, and irregular gaps with a lunch break are
+  someone working (`APPROACH §5cp`).
 - **An emailed proof proves the inbox's owner, not the account's.** When a
   link confirms or recovers an account, ask who gains when it succeeds; if
   that can be someone other than the inbox owner, require a second factor
