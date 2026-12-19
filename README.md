@@ -43,6 +43,14 @@ own.
 > same export, which imports into a Brain of their own
 > ([QUICKSTART](./docs/QUICKSTART.md)). Operators closing an instance of
 > their own: [docs/SUNSET.md](./docs/SUNSET.md).
+>
+> **Is your AI tool still calling it?** Every request to the old MCP address
+> now fails with a message that sends you here, and some tools keep trying.
+> Remove the `brain` server: in Claude Code, `claude mcp remove brain`; in
+> Antigravity, delete the `brain` entry under `mcpServers` in
+> `~/.gemini/config/mcp_config.json` (IDE: Settings → Customizations → Open
+> MCP Config); for other tools, see [CLIENTS](./docs/CLIENTS.md) for where
+> each one keeps its config.
 
 ![Architecture diagram showing how External Brain connects AI coding tools like Claude Code and Cursor via MCP to a Postgres + pgvector knowledge store](./docs/assets/illustrations/ai_application.png)
 

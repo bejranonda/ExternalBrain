@@ -3356,8 +3356,9 @@ sending:
   no configured client takes that path. In the access log (aggregate) an
   `antigravity-client/1.5.31` sent 195 `POST /mcp` from 12-15 09:25 to
   12-16 02:53 UTC, about every 5 minutes, then stopped. It treated 410 as
-  temporary; whether its user saw the sentence is unknown. Nothing reached
-  the MCP host on 12-17.
+  temporary; whether its user saw the sentence is unknown. ~~Nothing reached
+  the MCP host on 12-17.~~ True only up to 05:35 UTC, when it was checked;
+  newer Antigravity clients arrived that evening (next bullets).
 - **The worker got a test runner (2026-12-17).** `export:user` (the late
   data request command) had none: `apps/worker` had no `test` script, so
   `turbo run test` skipped it. Its suite runs the CLI as `sunset.sh` does,
@@ -3384,6 +3385,20 @@ sending:
   checklist says to remove them (`SUNSET.md §4`, `§6`). Purge itself does
   not delete them, because an unlabelled volume could belong to another
   project on the host.
+- **Someone still works with Brain configured in Antigravity (2026-12-19).**
+  After 1.5.31 stopped, `antigravity-client/2.40.0` sent 18 `POST /mcp`
+  on 12-17 between 21:57 and 23:23 UTC, and `2.42.0` sent 110 on 12-19
+  between 13:50 and 20:06 (aggregate access log, no addresses). The 2.42
+  requests come in pairs at irregular gaps of 1 to 50 minutes, with a
+  break from 16:54 to 18:39. That is a person's working day, not a retry
+  timer like 1.5.31's fixed 5 minutes. Each request gets the closure
+  sentence. Nothing in the request says who it is: the closure server
+  logs no token, and every account's token had expired by 11-13 anyway.
+  The only way that person can reach the operator is the contact on the
+  closure page, `hello@autobahn.bot`, which still reaches no one (HANDOFF).
+- **Method slip.** The 12-17 record said nothing reached the MCP host "on
+  12-17" from a log read at 05:35 UTC. A count of the day that has not
+  ended is a count up to a time; write the time (`APPROACH §5cp`).
 
 ## 1. Scaffolding-level issues (v0.1+)
 

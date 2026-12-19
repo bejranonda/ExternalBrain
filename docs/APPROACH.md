@@ -3714,3 +3714,23 @@ lists them. When you find a trap, also look for the instances it has
 already left behind.
 
 Full instance: `KNOWN_ISSUES.md §0bc` (2026-12-15, 2026-12-17).
+
+## 5cp. An observation has a time, and a log has a rhythm (2026-12-19, after the closure)
+
+On 2026-12-17 a record said nothing reached the closed MCP host "on 12-17".
+The log had been read at 05:35 UTC. That evening a newer Antigravity client
+sent 18 requests, and on 12-19 another sent 110. The sentence was true when
+written and false by the end of the day it named, and nothing in it
+showed the difference. A count over a period that has not ended is a count
+up to a time: write "by 05:35 UTC", not "on 12-17".
+
+The 110 also showed what the earlier client had not. 1.5.31 retried every
+5 minutes, day and night, until it stopped: a timer. 2.42.0 came in pairs
+at irregular gaps of 1 to 50 minutes, with a gap of nearly two hours in
+the middle of the afternoon: a person, working, whose tool tried to reach
+Brain at each step. The two were the same product, and only the spacing
+separated "a client left running" from "someone still relies on this".
+Before calling log traffic a bot or a user, look at the gaps between the
+requests, not only the count and the user agent.
+
+Full instance: `KNOWN_ISSUES.md §0bc` (2026-12-19).

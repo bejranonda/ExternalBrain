@@ -5,7 +5,7 @@ agent. It records **current state and what is waiting on whom**; the reasoning
 lives in the documents it links. Update it at the end of a working session
 that changes either.
 
-_Last updated: 2026-12-17 · release **v2.25.2** · the hosted trial closed 2026-12-14; its data is deleted 2027-01-13._
+_Last updated: 2026-12-19 · release **v2.25.2** · the hosted trial closed 2026-12-14; its data is deleted 2027-01-13._
 
 ---
 
@@ -32,6 +32,8 @@ Runbook: [`SUNSET.md`](./SUNSET.md).
 | 2026-12-13 12:05 UTC ✅ | 1-day reminder email: 14 sent, **12 delivered, 2 `suppressed`** | worker, automatic |
 | 2026-12-14 12:00 UTC ✅ | **Closed by the timer.** Final dump `final-202612141200.dump` (2.4 MB), deploy stack stopped, both loopback ports 410 by 12:00:04; every public path on both hostnames answers 410 | systemd timer; checked by the agent 12-15 |
 | 2026-12-15 ✅ | Final tally: **0 of 14 downloaded** over the whole notice period. Nothing reached Your data or signed in on the last day (access log, aggregate). An Antigravity MCP client began retrying every 5 min on 12-15 and gets the closure message. `responses` now reads the final dump after close; `sunset.sh export <email>` answers a late data request (`§0bc`). The waiting draft is rewritten for after the closure | agent |
+| 2026-12-17 ✅ | Claude Code and the TypeScript SDK client checked to show the whole closure sentence. The late-request export (`sunset.sh export`) has a test suite. `purge --print` lists unattached Postgres volumes: 12 old test databases, none holding a real account (#322, `§0bc`) | agent |
+| 2026-12-19 ✅ | Still no replies, draft unsent, closure healthy (both ports 410, daily check green). **Someone still works with Brain configured in Antigravity:** 18 requests on 12-17 evening and 110 on 12-19 (13:50–20:06 UTC), at a person's working rhythm. Each gets the closure sentence; nothing identifies the account (`§0bc`) | agent |
 | 2026-12-14 → 2027-01-13 | Late data requests reach the closure page's contact, `hello@autobahn.bot`: answer with `./scripts/sunset.sh export <email>` and send the two files to the address the account holds | operator |
 | from 2027-01-13 | `scripts/sunset.sh purge` at a terminal, then the after-purge checklist (`SUNSET.md §6`) — revoke the LLM, Resend and GitHub OAuth keys | operator only |
 
@@ -74,6 +76,8 @@ These cannot be done from the repo:
    - **Activity log:** what happened to the 12-07 12:05 UTC message
      (forwarded, dropped or rejected).
 
+   It matters more since 12-19: someone is still working with Brain in
+   Antigravity (`§0bc`), and that contact is the only way they can reach you.
    Point it at an inbox you read, and look at what already arrived there
    since 11-13. (Replies to the personal notes come to the operator's
    Gmail; there are none.) The
@@ -116,7 +120,7 @@ still needs a valid certificate for as long as it is served (`SUNSET.md §6`).
 | Item | Why | Where tracked |
 |---|---|---|
 | Native-speaker pass over the new TH/DE strings | v2.24.0 translated onboarding, tokens, settings and errors with AI-written copy; v2.25.0 adds the sunset banner, notice email, Your data page and closure page | `§1` (i18n row), `§0bc` |
-| How other MCP clients display the closure server's 410 JSON-RPC error | Claude Code and the TypeScript SDK client show the whole sentence (checked 2026-12-17). Antigravity treated the 410 as temporary and retried every 5 min for 17 h (12-15 09:25 → 12-16 02:53 UTC); whether it showed the sentence is unknown. Matters only to a fork that closes its own instance | `§0bc` |
+| How other MCP clients display the closure server's 410 JSON-RPC error | Claude Code and the TypeScript SDK client show the whole sentence (checked 2026-12-17). Antigravity 1.5.31 retried every 5 min for 17 h (12-15 09:25 → 12-16 02:53 UTC), and versions 2.40/2.42 kept arriving on 12-17 and 12-19 as someone worked. Whether Antigravity shows the sentence is still unknown, and it is the client the one remaining user has. Matters to a fork that closes its own instance | `§0bc` |
 | Remaining untested surfaces | worker job handlers (inline in `index.ts`'s `main()`; the worker has a runner since 2026-12-17, with one suite for `export:user`); oracle/streaming specs need an LLM key; `/settings/reset-knowledge` and `/admin/*` still English | `§0bb`, `§0ay` |
 | Per-device sign-out / admin "revoke sessions" | Revocation is per user only | `§0az` |
 
@@ -170,5 +174,5 @@ docker compose -f deploy/docker-compose.yml --env-file .env up -d --no-build --f
 - [`AGENTS.md`](../AGENTS.md) — house rules and the Brain memory loop
 - [`SUNSET.md`](./SUNSET.md) — closing an instance: the runbook this trial follows
 - [`KNOWN_ISSUES.md`](./KNOWN_ISSUES.md) — every tracked risk, newest at `§0bc`
-- [`APPROACH.md`](./APPROACH.md) — why the methods are what they are (`§5co` is the latest: a runbook step is a promise until a command has run it, found on the first day after the closure)
+- [`APPROACH.md`](./APPROACH.md) — why the methods are what they are (`§5cp` is the latest: an observation has a time, and the gaps in a log tell a timer from a person; `§5co`: a runbook step is a promise until a command has run it)
 - [`GUIDELINES.md`](./GUIDELINES.md) — the rules those lessons became
