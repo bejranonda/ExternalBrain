@@ -3478,7 +3478,13 @@ was skipped whole and the mismatch did nothing. The root now declares
 `^25.0.0` like the rest (#327; the lockfile only drops the 22.x entries).
 #326 is not to be merged as opened; once #327 is merged, ask Dependabot to
 recreate it. One package declared at two majors is now a defect, because
-the bot resolves it once and writes the result everywhere.
+the bot resolves it once and writes the result everywhere. So
+`check-package-boundaries.mjs` (CI's `doc refs` job) now fails when an
+external dependency has different ranges in different manifests. All 8
+shared dependencies pass today, and the old root `^22` fails it (exit 1).
+It guards against the cause, not against #326 itself: #326 made all six
+declarations agree, on the wrong major. Reading the diff of a Dependabot
+PR still matters.
 
 **Still open: majors, decided by hand.** TypeScript 7 (#297, blocked
 upstream, `HANDOFF`), Sentry 11, Vite 8, openai 7, redis 6,
