@@ -20,7 +20,7 @@
   "devDependencies": {
     "turbo": "^2.11.14",
     "typescript": "^6.0.0",
-    "@types/node": "^22.0.0",
+    "@types/node": "^25.0.0",
     "prettier": "^3.10.2",
     "eslint": "^10.16.0"
   },
