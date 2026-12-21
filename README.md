@@ -550,11 +550,15 @@ What you *do* pay for is your own infrastructure and your own LLM usage — you
 bring your own provider key, so those tokens are billed to you by that provider,
 not by us. Google Gemini's free tier is enough to run an instance.
 
-Two knobs bound that spend, and one of them is honest about not working yet:
-`MAX_ORACLE_COST_USD_PER_DAY` is **enforced** (atomic per user/day);
-`MAX_KEA_COST_USD_PER_SESSION` is **not yet enforced** and is labelled as such
-in `.env.example` — tracked in
-[KNOWN_ISSUES §0q](./docs/KNOWN_ISSUES.md). Model and rationale:
+Three knobs bound that spend, all enforced:
+`MAX_ORACLE_COST_USD_PER_DAY` (dollars per user/day, reserved atomically
+before each Oracle call; an answer the user stops still costs at least the
+reservation), `RATE_LIMIT_ORACLE_PER_DAY` (Oracle requests per client address
+per day) and
+`MAX_KEA_EXTRACTIONS_PER_DAY` (extractions per day, checked before the LLM
+call). A per-session dollar cap for extraction was removed rather than built,
+because it could only fire after the money was spent
+([KNOWN_ISSUES §0q](./docs/KNOWN_ISSUES.md), `§0be`). Model and rationale:
 [docs/BLUEPRINT.md §11.1](./docs/BLUEPRINT.md).
 </details>
 
