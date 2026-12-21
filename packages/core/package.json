@@ -44,7 +44,7 @@
     "@anthropic-ai/sdk": "^0.91.0",
     "@brain/db": "workspace:*",
     "@brain/types": "workspace:*",
-    "@sentry/node": "^10.51.0",
+    "@sentry/node": "^10.78.2",
     "gray-matter": "^4.0.3",
     "openai": "^6.0.0",
     "pg-boss": "^12.41.0",
@@ -57,7 +57,7 @@
   "devDependencies": {
     "@types/node": "^25.0.0",
     "typescript": "^6.0.0",
-    "vite": "^7.0.0",
+    "vite": "^7.3.8",
     "vitest": "^5.1.2"
   }
 }
