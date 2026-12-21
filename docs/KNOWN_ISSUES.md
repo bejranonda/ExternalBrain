@@ -3484,7 +3484,10 @@ external dependency has different ranges in different manifests. All 8
 shared dependencies pass today, and the old root `^22` fails it (exit 1).
 It guards against the cause, not against #326 itself: #326 made all six
 declarations agree, on the wrong major. Reading the diff of a Dependabot
-PR still matters.
+PR still matters. After #327 merged, `@dependabot recreate` rebuilt #326 at
+13:58 UTC with `@types/node` 25.6.0 → 25.9.13 in all six manifests. So all
+three packages predicted to flow once majors were ignored did (`openai`,
+`redis`, `@types/node`).
 
 **Still open: majors, decided by hand.** TypeScript 7 (#297, blocked
 upstream, `HANDOFF`), Sentry 11, Vite 8, openai 7, redis 6,
