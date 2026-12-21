@@ -9,6 +9,14 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    # Without this, a package with a newer major is left out of the groups
+    # and waits for its own major PR, which the PR limit never let open —
+    # so it got no minors either: Sentry stayed at its install-day 10.51.0
+    # behind 11 advisories (KNOWN_ISSUES §0bd). Majors are checked by hand
+    # (`pnpm outdated -r`, docs/CICD.md); security updates ignore this rule.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       production:
         dependency-type: production
