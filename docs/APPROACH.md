@@ -3734,3 +3734,27 @@ Before calling log traffic a bot or a user, look at the gaps between the
 requests, not only the count and the user agent.
 
 Full instance: `KNOWN_ISSUES.md §0bc` (2026-12-19).
+
+## 5cq. What the update bot does not propose (2026-12-21, after the closure)
+
+Dependabot had run weekly for two months, and its PRs were merged. That
+read as "dependencies are kept current". `pnpm audit` said otherwise: 11
+moderate findings, all under a Sentry release from April. Sorting `pnpm
+outdated -r` by one question, "is there a newer release in the same major?",
+split the list in two. Every package without a newer major was current
+to within a week. Every package with one (Sentry, Vite, openai, redis,
+`@types/node`) sat at its install-day minor, because the groups exclude
+majors and the majors' own PRs never opened. The bot's output was the
+merged PRs. What it skipped produced no PR, no failed run, and nothing
+in the repo to look at. To check an automated process, list what it should have
+touched and compare that with what it did, not only whether its output
+was green.
+
+The Sentry check had a smaller lesson of the same kind. The probe's first
+run reported a leaked token, because the secret was typed on the line that
+created the error and Sentry sends source lines around each frame. A probe
+for a leak has to put the secret where real secrets come from (here, a
+runtime value), or it tests its own source code. It also has to show it
+can see a leak: a field off the redaction list did arrive.
+
+Full instance: `KNOWN_ISSUES.md §0bd`.

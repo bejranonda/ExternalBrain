@@ -56,7 +56,7 @@ it as a gate means blocking on a signal that is sometimes empty by
 construction. A fork inherits none of this; if you want a review gate, make it
 one you can tell apart from its own failure mode.
 
-**Dependency updates.** [`.github/dependabot.yml`](../.github/dependabot.yml) opens weekly, grouped PRs (production and development minor/patch, GitHub Actions; at most five open). They go through the same gates as any PR.
+**Dependency updates.** [`.github/dependabot.yml`](../.github/dependabot.yml) opens weekly, grouped PRs (production and development minor/patch, GitHub Actions; at most five open). They go through the same gates as any PR. Major versions are ignored, because a package with a newer major otherwise got no update at all: it was left out of the groups and waited for a PR of its own that never opened (`KNOWN_ISSUES §0bd`). Security updates still arrive for majors. Check majors by hand before a release: `pnpm outdated -r` lists them where `latest` is a new major.
 
 A fourth workflow, [`prod-drift.yml`](../.github/workflows/prod-drift.yml),
 runs daily (not per-PR): it compares the deployed `/api/healthz` `version`

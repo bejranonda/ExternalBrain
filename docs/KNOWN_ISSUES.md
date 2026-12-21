@@ -2550,7 +2550,7 @@ since v2.20.4.
 | **Pre-account takeover**: register/voucher-claim never verify email ownership, GitHub sign-in links to that row by email, and `reset-password` does not revoke MCP tokens | `api/auth/register`, `auth.ts` | **fixed (v2.22.0)** — `§0az` |
 | `brain_retire_knowledge` reach exceeds MCP read parity (scope `"all"` admits a teammate's `project`-visibility row) and ignores a project-scoped token's project | `knowledge-retire.ts` | **fixed (v2.23.0)** — a teammate's row now needs a named replacement, and the token's project is enforced (`§0ba`) |
 | Node 20 runtime is past EOL (April 2026) | Dockerfiles, CI | fixed (v2.22.0) — Node 24 LTS (`§0az`) |
-| `lint` runs in no workflow; no dependabot/renovate; 20 of 31 Playwright specs run in no workflow; the worker has no test runner | CI | lint, Dependabot and 15 of the specs fixed in v2.24.0 (`§0bb`); the worker has a runner since 2026-12-17 (`§0bc`) |
+| `lint` runs in no workflow; no dependabot/renovate; 20 of 31 Playwright specs run in no workflow; the worker has no test runner | CI | lint, Dependabot and 15 of the specs fixed in v2.24.0 (`§0bb`); the worker has a runner since 2026-12-17 (`§0bc`); Dependabot skipped every package with a newer major until 2026-12-21 (`§0bd`) |
 | `brain_ask_oracle` truncates silently: `minimal` is capped at 256 output tokens (`MAX_TOKENS_BY_LEVEL`) and the response carries no stop reason, so an agent reads a mid-sentence cut ("Two related cautions: verify you") as the whole answer. Found on prod during the v2.21.0 deploy check | `packages/core/src/oracle.ts` | fixed (v2.21.1) — `truncated` on the REST, SSE and MCP responses, read from Anthropic `stop_reason` / OpenAI `finish_reason` on all four call paths; the webapp shows a notice under the answer. `oracle-truncation.test.ts` pins each path (fails 4/8 with detection removed) |
 | Sign-in / reset error banners are hard-coded English (`ERROR_MESSAGES` in `signin/page.tsx`), so a ไทย/DE visitor gets the throttle message in English — same debt class as the dashboard section labels in `§1` | `apps/web/app/signin/page.tsx` | fixed (v2.21.1) — `auth.errors.*` in all three locales (sign-in, reset, forgot-password "sent" copy); the `?error=` code is looked up only as an own key of the English table, never as a free path |
 
@@ -3399,6 +3399,77 @@ sending:
 - **Method slip.** The 12-17 record said nothing reached the MCP host "on
   12-17" from a log read at 05:35 UTC. A count of the day that has not
   ended is a count up to a time; write the time (`APPROACH §5cp`).
+- **No Antigravity request after 12-19 20:06 UTC (checked 12-21 13:11
+  UTC).** 12-20 was a Sunday, and on 12-19 the first request came at
+  13:47, so this does not yet show the server was removed. Each working
+  session also opened with 2 requests from `2.41.3` (12-17 23:22, 12-19
+  13:47) before the main version took over. On the web side, the browser
+  user agents asking for `/settings/data` and `/signin` since the close are
+  backlink and search crawlers or a scanner's fixed iPhone string, from the
+  same hours as requests for `/.env` and `/.git/config`. None looks like a
+  recipient.
+
+## 0bd. Dependabot never proposed a package whose next major had shipped (2026-12-21, after the closure)
+
+**Symptom.** `pnpm audit --prod` showed 12 findings: 1 high (`effect`,
+known, `§0bc`) and 11 moderate, all of them in OpenTelemetry packages that
+`@sentry/node` 10.51.0 pulled in. Brain had been on 10.51.0 since the first
+public release (published 2026-04-29), while 10.78.2 was available within
+its range. None of the four weekly production batches (#294, #299, #302,
+#312) included it. `vite` (a dev tool) had the same history: 7.3.2 since
+April, 7.3.8 out since 11-09, and a critical advisory against 7.3.2 since
+12-16 (dev-server remote code execution, which needs a dev server open to
+the network; vitest does not open one). `openai` (6.35.0; 6.49.0 out),
+`redis` (5.12.1; 5.12.5) and `@types/node` (25.6.0; 25.9.13) are stuck the
+same way. Each of them has a newer major (Sentry 11, Vite 8, openai 7,
+redis 6, @types/node 26). Every outdated package without a newer major
+trails by a week at most.
+
+**Cause.** The groups take `update-types: [minor, patch]`. For a package
+whose latest release is a major, Dependabot's target is that major. The
+group's filter keeps it out, and the package is left to a PR of its own.
+GitHub's documentation promises that major updates "will continue to be
+raised as individual pull requests". Here only three ever were: on 10-13,
+`mermaid` #296, TypeScript #297 and vitest #298. That run also opened the
+two group PRs, which filled the limit of five open PRs. The other majors
+never got a PR, and while waiting for one their packages got no minor
+update either. This is inferred from the PR list: Dependabot's run logs for
+those weeks are not kept.
+
+**Fixed.** `.github/dependabot.yml` ignores semver-major updates for every
+npm package, so the groups now carry each package's newest minor. A major
+is a decision made by hand (`pnpm outdated -r`, `CICD.md`). Security
+updates do not apply `ignore`, so a fix released only in a new major still
+gets a PR. This PR moves `@sentry/node` to 10.78.2 and `vite` to 7.3.8 by
+hand. `pnpm audit --prod` now shows only `effect`, and the full audit,
+dev tools included, the same. `openai`, `redis` and `@types/node` are left
+to the next batch as the test of the fix. A change to `dependabot.yml`
+starts a run; if the groups still lack them after Monday 12-28, the
+inference above was wrong.
+
+**Checked, not assumed.** `initSentry` swallows its own errors, so a Sentry
+upgrade that broke reporting would look the same as one that worked. A probe
+set `SENTRY_DSN` to a local listener and called `captureError`. The event
+arrived from client 10.78.2 with the environment and service name. A
+`token` field came out `<redacted>`, a field off the redaction list came
+through (so the probe can see a leak), and without a DSN nothing was sent.
+The first run reported the token as leaked. The secret was typed on the
+same source line as the `new Error(...)`, and Sentry sends the source lines
+around each stack frame. Moved into an environment variable, it stayed
+redacted. Two facts follow. A secret written in the source near a
+`throw` reaches Sentry whatever `redactFields` does, and Brain has none.
+And the error message itself is sent as written (`PRIVACY.md`). 10.78 no
+longer installs the OpenTelemetry auto-instrumentation packages (`pg`,
+`http`, Prisma and others). Brain calls only `init` and `captureException`
+with tracing off by default, so nothing it used went away. A fork that
+sets `SENTRY_TRACES_SAMPLE_RATE` may see fewer automatic spans; that has
+not been checked.
+
+**Still open: majors, decided by hand.** TypeScript 7 (#297, blocked
+upstream, `HANDOFF`), Sentry 11, Vite 8, openai 7, redis 6,
+`@types/node` 26, `globals` 17, `@anthropic-ai/sdk` 1.x, `mermaid` 13.
+Dependabot may close #297 now that majors are ignored; the TypeScript 7
+condition stays in `HANDOFF`.
 
 ## 1. Scaffolding-level issues (v0.1+)
 

@@ -73,7 +73,13 @@ Three things follow that you should decide about deliberately:
 
 Nothing else leaves the instance. There is no telemetry, no analytics, no
 crash reporting unless *you* set `SENTRY_DSN`, and no outbound call to any
-service operated by this project's authors.
+service operated by this project's authors. With `SENTRY_DSN` set, each
+error the code reports (`captureError`) sends its message as written, the
+stack with a few lines of the server's own source around each frame, the
+call's fields with secret-named keys (`token`, `password`, `authorization`,
+…) replaced by `<redacted>`, and the environment and service name. Tracing
+stays off unless you also set `SENTRY_TRACES_SAMPLE_RATE` (checked
+2026-12-21 against a local listener, `KNOWN_ISSUES §0bd`).
 
 **To send nothing to any LLM**, every path below must be off. Each switch is
 checked where the call is made, on every door that reaches it:
