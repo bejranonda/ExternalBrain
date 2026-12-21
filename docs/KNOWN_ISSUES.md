@@ -3465,6 +3465,21 @@ with tracing off by default, so nothing it used went away. A fork that
 sets `SENTRY_TRACES_SAMPLE_RATE` may see fewer automatic spans; that has
 not been checked.
 
+**Within the hour (13:36 to 13:50 UTC).** Merging the config change
+started a Dependabot run. The production group (#325) carried `openai`
+6.49.0 and `redis` 5.12.5, both stuck before, and Dependabot closed #297
+("typescript is no longer being updated"). The development group (#326)
+showed a side effect. The root `package.json` declared `@types/node`
+`^22.0.0` while all five workspaces declared `^25.0.0` (and `engines`
+requires Node 24). With majors ignored, Dependabot took the newest 22.x for
+the root and wrote `^22.20.8` into **every** declaration, so its "update"
+downgraded five workspaces by three majors. Before the change the package
+was skipped whole and the mismatch did nothing. The root now declares
+`^25.0.0` like the rest (#327; the lockfile only drops the 22.x entries).
+#326 is not to be merged as opened; once #327 is merged, ask Dependabot to
+recreate it. One package declared at two majors is now a defect, because
+the bot resolves it once and writes the result everywhere.
+
 **Still open: majors, decided by hand.** TypeScript 7 (#297, blocked
 upstream, `HANDOFF`), Sentry 11, Vite 8, openai 7, redis 6,
 `@types/node` 26, `globals` 17, `@anthropic-ai/sdk` 1.x, `mermaid` 13.
