@@ -3758,3 +3758,20 @@ runtime value), or it tests its own source code. It also has to show it
 can see a leak: a field off the redaction list did arrive.
 
 Full instance: `KNOWN_ISSUES.md §0bd`.
+
+## 5cr. The baseline is an observation too (2026-12-21, after the closure)
+
+To check Dependabot's SDK upgrade, the same probe ran against `main` and
+against the PR, and the two outputs were diffed. They were identical, which
+answered the question asked. But the baseline was not only a reference. It
+printed `tokensIn: 0, tokensOut: 0` for an aborted stream on both
+providers, and that number, followed into `askStream`, made every stopped
+Oracle answer free under the daily cost cap. A diff shows only what the
+change moved. A defect both versions share comes out as "no difference", so
+read the baseline's values as findings in their own right.
+
+The comment over that line said the opposite of what the code did ("we
+paid for what the model generated before the abort"). No test checked the
+comment, and in money code that is the gap to look for.
+
+Full instance: `KNOWN_ISSUES.md §0be`.

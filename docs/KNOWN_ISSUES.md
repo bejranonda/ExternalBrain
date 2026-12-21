@@ -3465,11 +3465,78 @@ with tracing off by default, so nothing it used went away. A fork that
 sets `SENTRY_TRACES_SAMPLE_RATE` may see fewer automatic spans; that has
 not been checked.
 
+**Within the hour (13:36 to 13:50 UTC).** Merging the config change
+started a Dependabot run. The production group (#325) carried `openai`
+6.49.0 and `redis` 5.12.5, both stuck before, and Dependabot closed #297
+("typescript is no longer being updated"). The development group (#326)
+showed a side effect. The root `package.json` declared `@types/node`
+`^22.0.0` while all five workspaces declared `^25.0.0` (and `engines`
+requires Node 24). With majors ignored, Dependabot took the newest 22.x for
+the root and wrote `^22.20.8` into **every** declaration, so its "update"
+downgraded five workspaces by three majors. Before the change the package
+was skipped whole and the mismatch did nothing. The root now declares
+`^25.0.0` like the rest (#327; the lockfile only drops the 22.x entries).
+#326 is not to be merged as opened; once #327 is merged, ask Dependabot to
+recreate it. One package declared at two majors is now a defect, because
+the bot resolves it once and writes the result everywhere. So
+`check-package-boundaries.mjs` (CI's `doc refs` job) now fails when an
+external dependency has different ranges in different manifests. All 8
+shared dependencies pass today, and the old root `^22` fails it (exit 1).
+It guards against the cause, not against #326 itself: #326 made all six
+declarations agree, on the wrong major. Reading the diff of a Dependabot
+PR still matters.
+
 **Still open: majors, decided by hand.** TypeScript 7 (#297, blocked
 upstream, `HANDOFF`), Sentry 11, Vite 8, openai 7, redis 6,
 `@types/node` 26, `globals` 17, `@anthropic-ai/sdk` 1.x, `mermaid` 13.
 Dependabot may close #297 now that majors are ignored; the TypeScript 7
 condition stays in `HANDOFF`.
+
+## 0be. A stopped Oracle answer was free under the daily cost cap (2026-12-21, after the closure)
+
+**Found by running the SDK upgrade's probe (`§0bd`), not by review.**
+Before merging Dependabot's #325 (`@anthropic-ai/sdk` 0.91 → 0.137, `openai`
+6.35 → 6.49), the real SDKs were pointed at a local fake provider, and
+Brain's call paths were run on `main` and on #325: plain call, Oracle
+answer, stream, abort mid-stream, and a 429. The two versions gave identical
+results. The baseline itself showed the defect: an aborted stream reports
+**0 tokens** on both providers. Anthropic's `finalMessage()` rejects, so no
+`done` event arrives; OpenAI's loop breaks before the usage chunk and
+reports zeros.
+
+**Consequence.** `askStream` records the call with that usage, netted against
+the $0.05 reserved up front. 0 tokens priced at $0 took the reservation
+back off the ledger, so a question stopped after its first word added
+nothing to `MAX_ORACLE_COST_USD_PER_DAY`. The provider had billed the whole
+prompt (12 rules and 10 sessions of context) as soon as it accepted the
+request. The comment above the call said the opposite: "Record cost even if
+the stream was aborted mid-flight — we paid for what the model generated".
+The web route forwards `req.signal`, so closing the tab or navigating away
+mid-answer is an abort. `RATE_LIMIT_ORACLE_PER_DAY` (100 by default) still
+applied, but it counts per client address, not per user. So the dollar cap
+was the only per-user bound, and a user on changing addresses who stopped
+each answer had none. The MCP Oracle (`brain_ask_oracle`) does not stream
+and was not affected.
+
+**Fixed.** An abort after the provider call keeps the reservation as the
+call's floor: the ledger gets max(actual, reservation). That is the bound
+`reserveCapSlot` already documents for a call that fails. An abort before
+the provider call (the user left during retrieval) costs nothing, as
+before. A completed answer is netted as before. `oracle-abort-cost.test.ts`
+covers all three on both providers. Against the old code the aborted case
+added $0, and with `Math.max` in place of `Math.min` the test failed again.
+Two limits remain. The floor is a bound, not the price. By estimate, not
+measurement, a context of 12 rules and 10 sessions is a few thousand
+tokens, around $0.01 of Sonnet input, so an aborted question is
+over-charged by a few cents. Anthropic's `message_start` carries the real
+input count before any text, and a later change could charge that instead. And a client that disconnects after the usage
+arrived is charged max(actual, reservation) instead of the actual cost,
+which is a small over-count.
+
+**Also corrected.** The README said `MAX_KEA_COST_USD_PER_SESSION` was "not
+yet enforced". It was removed in v2.10.0 and replaced by
+`MAX_KEA_EXTRACTIONS_PER_DAY` (`§0q`). The README now lists the three
+enforced knobs, and says the Oracle request limit is per address.
 
 ## 1. Scaffolding-level issues (v0.1+)
 

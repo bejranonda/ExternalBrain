@@ -18,7 +18,7 @@ import type {
 import { effectivenessScore } from "./knowledge-stats.js";
 import { db, toVector } from "@brain/db";
 import { embed } from "./embedding.js";
-import { reserveCapSlot, recordCall, DEFAULT_RESERVATION_USD, OracleCapReachedError } from "./cost.js";
+import { reserveCapSlot, recordCall, pricePerCall, DEFAULT_RESERVATION_USD, OracleCapReachedError } from "./cost.js";
 import { buildOwnerGate, buildRawProjectFilterV2, buildSessionWhere } from "./scope-filter.js";
 import { RULE_TYPES_PREDICATE } from "./kra.js";
 // Shared with callLLMText — one routing rule, two dispatchers. A divergence
@@ -459,6 +459,8 @@ export async function* askStream(
   let tokensIn = 0;
   let tokensOut = 0;
   let truncated = false;
+  // callOracleStream makes no provider call once the signal has fired.
+  const callMade = !opts.signal?.aborted;
 
   for await (const ev of callOracleStream(
     userPrompt,
@@ -476,10 +478,17 @@ export async function* askStream(
     }
   }
 
-  // Record cost even if the stream was aborted mid-flight — we paid for what
-  // the model generated before the abort. Pass `reservedUsd` so the ledger
-  // nets the actual cost against the upfront reservation.
-  await recordCall(userId, model, { input: tokensIn, output: tokensOut }, reservedUsd);
+  // Record cost even if the stream was aborted mid-flight. Pass `reservedUsd`
+  // so the ledger nets the actual cost against the upfront reservation. An
+  // aborted stream ends before the provider reports usage, so the tokens here
+  // are 0 though the prompt was billed; netting 0 made every aborted question
+  // free under the daily cap (KNOWN_ISSUES §0be). An abort after the call
+  // keeps the reservation as its floor, the bound a failed call already has.
+  const usage = { input: tokensIn, output: tokensOut };
+  const netted = callMade && opts.signal?.aborted
+    ? Math.min(reservedUsd, pricePerCall(model, usage))
+    : reservedUsd;
+  await recordCall(userId, model, usage, netted);
 
   yield {
     kind: "final",
