@@ -10,6 +10,11 @@
  *   2. source — no import specifier reaches a forbidden package, whether by
  *      name (`@brain/web`) or by a relative path that walks into another
  *      package's directory (`../../apps/worker/src/x.js`).
+ * And one about the manifests as a whole:
+ *   3. an external dependency declared in several manifests (root included)
+ *      uses one range everywhere. Dependabot resolves a package once and
+ *      writes the result into every declaration, so a root `^22` next to
+ *      five `^25`s became five downgrades (KNOWN_ISSUES §0bd).
  *
  * Usage: node scripts/check-package-boundaries.mjs   (exit 1 on violation)
  */
@@ -79,9 +84,24 @@ for (const [dir, pkg] of Object.entries(PACKAGES)) {
   }
 }
 
+const ranges = new Map();
+for (const dir of [".", ...Object.keys(PACKAGES)]) {
+  const manifest = JSON.parse(readFileSync(join(ROOT, dir, "package.json"), "utf8"));
+  for (const [dep, range] of Object.entries({ ...manifest.dependencies, ...manifest.devDependencies })) {
+    if (range.startsWith("workspace:")) continue;
+    if (!ranges.has(dep)) ranges.set(dep, []);
+    ranges.get(dep).push({ file: dir === "." ? "package.json" : `${dir}/package.json`, range });
+  }
+}
+for (const [dep, where] of ranges) {
+  if (new Set(where.map((w) => w.range)).size > 1) {
+    violations.push(`${dep} has different ranges: ${where.map((w) => `${w.file} ${w.range}`).join(", ")}`);
+  }
+}
+
 if (violations.length > 0) {
-  console.error("Package-boundary violations (types → db → core → apps; apps never import each other):");
+  console.error("Package-boundary violations (types → db → core → apps; apps never import each other; one range per dependency):");
   for (const v of violations) console.error(`  ✗ ${v}`);
   process.exit(1);
 }
-console.log(`package boundaries OK (${Object.keys(PACKAGES).length} packages)`);
+console.log(`package boundaries OK (${Object.keys(PACKAGES).length} packages, one range per shared dependency)`);
