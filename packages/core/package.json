@@ -41,13 +41,13 @@
     "clean": "rm -rf dist .turbo"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.91.0",
+    "@anthropic-ai/sdk": "^0.137.0",
     "@brain/db": "workspace:*",
     "@brain/types": "workspace:*",
     "@sentry/node": "^10.78.2",
     "gray-matter": "^4.0.3",
-    "openai": "^6.0.0",
-    "pg-boss": "^12.41.0",
+    "openai": "^6.49.0",
+    "pg-boss": "^12.43.0",
     "pino": "^10.4.0",
     "remark-parse": "^11.0.0",
     "remark-wiki-link": "^2.0.0",
