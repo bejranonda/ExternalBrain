@@ -3621,6 +3621,58 @@ runs them through the worker.
   versions again. They were held at `main`'s versions in a commit on the PR
   (`GUIDELINES`).
 
+## 0bg. Unanswered CodeRabbit comments, checked against the code (2026-12-28, in progress)
+
+153 review threads on merged PRs had no answer. Each claim is being checked
+against today's code; a thread's status proves nothing either way.
+
+**Fixed**
+
+- **The GDPR erase did not erase.** `POST /api/admin/gdpr/erase/:userId` ran an
+  UPDATE on the User row and relied on `onDelete: Cascade`, which fires only on
+  DELETE. The password, MCP tokens, rules and sessions all stayed. `eraseUser`
+  (`packages/core/src/erase-user.ts`) deletes them, and answers 409
+  `last_owner` when a shared organization would lose its only owner. An account
+  erased by the old code is completed by running the erase again. The older
+  descriptions in `KNOWLEDGE.md`, `PRIVACY.md` §5-6 and this file still say
+  "anonymise" and need correcting.
+- **MCP answered 401 "invalid token" while the database was down.** Now 503,
+  logged as `mcp.auth.unavailable`.
+- **Installer, bash:** the config holding the bearer was briefly readable by
+  other users; without python3, a short legacy `mcp.json` was deleted even when
+  it held other servers.
+- **Installer, PowerShell:** wrote a BOM on 5.1, left its ping session open, and
+  could abort when a vendor CLI printed a warning. Running it (PowerShell 7 in a
+  container; 5.1 itself was not available) also showed that it turned another
+  server's one-item `args` array into a string, which no comment had reported.
+
+**Confirmed, not fixed yet**
+
+- `evolution.ts` `detectObsolescence()` decays rows tagged `decision`.
+- `cost.ts`: a malformed `MAX_ORACLE_COST_USD_PER_DAY` becomes NaN and the cap
+  stops working. Same parsing for `AUTOSKILL_FEWSHOT_TOKEN_BUDGET`,
+  `AUTOSKILL_CLASSIFY_MAX` and `BENCHMARK_POOL_SIZE`.
+- `oracle.ts`: the OpenAI paths never report quota errors.
+- `llm.ts` `callLLMText`: a timeout retries without cancelling the first
+  request, so both can be billed.
+- `knowledge-stats.ts` `supersedeKnowledge`: two updates outside a transaction.
+- `backfill-embeddings.ts` `backfillSkills`: can store a vector for old content.
+- `autoskill.tsx`: undoing a rejected proposal applies it again at once when
+  auto-apply is on; the undo toast is English only. `use-autoskill.ts`: a slow
+  refresh can overwrite newer data.
+- Dialogs in `tokens-client.tsx` and `settings/projects/page.tsx` lack dialog
+  semantics and Escape; `info-dot.tsx` is not keyboard-focusable without a slug.
+- `signin/page.tsx`: unguarded error-body parse. `onboarding.tsx`: always shows
+  the Linux command. Repeated `?voucher=` arrives as an array.
+- `smoke.sh` counts a failed `docker inspect` as healthy; `dev-up.sh` key warning
+  ignores Gemini; `WORKER_HEALTH_PORT` is not forwarded in compose.
+- `prod-drift.yml` leaves its issue open once the instance is closed; checkouts
+  keep git credentials they do not need.
+- `sunset.sh` responses compares times at minute precision, and "used MCP" there
+  only means the token was used.
+- `brain_session_search` describes narrower matching than it does; the brain
+  skill's restart instruction contradicts itself (`skill-template.ts`).
+
 ## 1. Scaffolding-level issues (v0.1+)
 
 The scaffolding has been substantially wired in the GUI↔backend pass (2026-04-21). Known remaining gaps:

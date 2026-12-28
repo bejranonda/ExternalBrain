@@ -65,8 +65,9 @@ guard("POST /api/admin/gdpr/erase/:userId", () => {
   let adminId: string;
 
   beforeAll(async () => {
-    adminId = (await makeUser("admin", "admin")).id;
-    vi.spyOn(adminAuth, "requireAdmin").mockResolvedValue({ userId: adminId });
+    const admin = await makeUser("admin", "admin");
+    adminId = admin.id;
+    vi.spyOn(adminAuth, "requireAdmin").mockResolvedValue({ userId: adminId, email: admin.email });
   });
 
   afterAll(async () => {
