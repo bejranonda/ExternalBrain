@@ -339,16 +339,13 @@ parent = os.path.dirname(os.path.abspath(target))
 if parent:
     os.makedirs(parent, exist_ok=True)
 # Write-then-rename: an interrupted install leaves the old config intact
-# rather than a truncated one the client refuses to load.
+# rather than a truncated one the client refuses to load. 0600 from the
+# start: the file holds a bearer token.
 tmp_out = "%s.tmp.%d" % (target, os.getpid())
-with open(tmp_out, "w") as f:
+with os.fdopen(os.open(tmp_out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
     json.dump(existing, f, indent=2)
     f.write("\\n")
 os.replace(tmp_out, target)
-try:
-    os.chmod(target, 0o600)          # the file holds a bearer token
-except OSError:
-    pass
 
 print("    %s 'brain' under %s" % ("replaced" if replaced else "added", wrapper))
 print("    kept %d other server(s)%s" % (len(kept), (": " + ", ".join(kept)) if kept else ""))
@@ -536,11 +533,12 @@ else:
     print("    no brain entry found in legacy file — left untouched", flush=True)
 PY
   else
-    # Conservative bash-only fallback: only delete if the file looks like
-    # it ONLY contains a brain entry (the dominant case observed in #222).
-    if [ "$(wc -l < "$LEGACY_MCP_JSON")" -le 5 ]; then
-      rm -f "$LEGACY_MCP_JSON"
-      echo "    removed (single-entry legacy file)"
+    # Without a JSON parser, count servers by the one key each must have, and
+    # move the file aside rather than delete it: the count is a guess.
+    if [ "$(grep -oE '"(url|command)"[[:space:]]*:' "$LEGACY_MCP_JSON" | wc -l)" -le 1 ]; then
+      LEGACY_BACKUP="$LEGACY_MCP_JSON.bak.$(date +%Y%m%d%H%M%S)"
+      mv "$LEGACY_MCP_JSON" "$LEGACY_BACKUP"
+      echo "    moved aside (single-entry legacy file) -> $LEGACY_BACKUP"
     else
       echo "WARN: $LEGACY_MCP_JSON has multiple entries and python3 isn't installed." >&2
       echo "      Manually remove the 'brain' entry to avoid stale-config drift." >&2
@@ -764,7 +762,8 @@ function ConvertTo-BrainHashtable {
     return $h
   }
   if ($InputObject -is [System.Collections.IEnumerable] -and $InputObject -isnot [string]) {
-    return @($InputObject | ForEach-Object { ConvertTo-BrainHashtable $_ })
+    # The comma keeps a one-item array an array; PowerShell unrolls it on return.
+    return ,@($InputObject | ForEach-Object { ConvertTo-BrainHashtable $_ })
   }
   return $InputObject
 }
@@ -786,7 +785,7 @@ function Merge-BrainMcpConfig {
       foreach ($k in $node.Keys) { $out[$k] = Sub-BrainToken $node[$k] }
       return $out
     }
-    if ($node -is [array]) { return @($node | ForEach-Object { Sub-BrainToken $_ }) }
+    if ($node -is [array]) { return ,@($node | ForEach-Object { Sub-BrainToken $_ }) }
     return $node
   }
   $doc = Sub-BrainToken $doc
@@ -796,7 +795,8 @@ function Merge-BrainMcpConfig {
 
   $existing = @{}
   if (Test-Path -LiteralPath $Target) {
-    $raw = (Get-Content -LiteralPath $Target -Raw -ErrorAction Stop)
+    # Windows PowerShell 5.1 reads a file without a BOM as ANSI unless told otherwise.
+    $raw = (Get-Content -LiteralPath $Target -Raw -Encoding UTF8 -ErrorAction Stop)
     if ($raw -and $raw.Trim()) {
       try {
         $existing = ConvertTo-BrainHashtable (ConvertFrom-Json $raw)
@@ -826,14 +826,26 @@ function Merge-BrainMcpConfig {
     New-Item -ItemType Directory -Force -Path $parent | Out-Null
   }
   # Write-then-move: an interrupted install leaves the old config intact.
-  $tmp = "$Target.tmp$PID"
-  ($existing | ConvertTo-Json -Depth 20) | Set-Content -LiteralPath $tmp -Encoding UTF8
+  # Not Set-Content -Encoding UTF8: on Windows PowerShell 5.1 that adds a BOM,
+  # which JSON parsers reject. .NET resolves relative paths against the process
+  # directory, not the shell's, so the path is made absolute first.
+  $tmp = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath("$Target.tmp$PID")
+  [System.IO.File]::WriteAllText($tmp, ($existing | ConvertTo-Json -Depth 20), (New-Object System.Text.UTF8Encoding $false))
   Move-Item -LiteralPath $tmp -Destination $Target -Force
 
   $verb = if ($replaced) { 'replaced' } else { 'added' }
   Write-Host "    $verb 'brain' under $wrapper"
   Write-Host "    kept $($kept.Count) other server(s)$(if ($kept.Count) { ': ' + ($kept -join ', ') } else { '' })"
   return $true
+}
+
+# Run a vendor CLI and return everything it printed. Under 'Stop', Windows
+# PowerShell 5.1 turns redirected stderr into a terminating error, so a CLI
+# that prints a warning and exits 0 would abort the install.
+function Invoke-BrainCli {
+  param([Parameter(Mandatory=$true)] [scriptblock] $Command)
+  $ErrorActionPreference = 'Continue'
+  return (& $Command 2>&1 | Out-String)
 }
 
 function Install-Brain {
@@ -863,11 +875,9 @@ function Install-Brain {
         return
       }
       Write-Host "==> Registering Brain MCP with Claude Code (user scope)…"
-      $addOutput = & claude mcp add brain \`
-        --scope user \`
-        --transport http \`
-        $McpUrl \`
-        --header "Authorization: Bearer $Token" 2>&1 | Out-String
+      $addOutput = Invoke-BrainCli {
+        claude mcp add brain --scope user --transport http $McpUrl --header "Authorization: Bearer $Token"
+      }
       if ($LASTEXITCODE -ne 0) {
         Write-Host $addOutput
         if ($addOutput -match '(?i)already exists') {
@@ -892,7 +902,7 @@ function Install-Brain {
                         -UseBasicParsing
 
       Write-Host "==> Verifying with \\\`claude mcp list\\\`…"
-      $list = & claude mcp list 2>&1 | Out-String
+      $list = Invoke-BrainCli { claude mcp list }
       if ($list -notmatch '(?m)^brain:') {
         Write-Warning "Brain entry not visible in 'claude mcp list' — restart Claude Code and retry."
       }
@@ -904,7 +914,9 @@ function Install-Brain {
         return
       }
       Write-Host "==> Registering Brain MCP with GitHub Copilot CLI…"
-      $addOutput = & copilot mcp add --transport http --header "Authorization: Bearer $Token" brain $McpUrl 2>&1 | Out-String
+      $addOutput = Invoke-BrainCli {
+        copilot mcp add --transport http --header "Authorization: Bearer $Token" brain $McpUrl
+      }
       if ($LASTEXITCODE -ne 0) {
         Write-Error "copilot mcp add failed (exit $LASTEXITCODE):\`n$addOutput"
         return
@@ -918,7 +930,9 @@ function Install-Brain {
         return
       }
       Write-Host "==> Registering Brain MCP with Codex CLI…"
-      $addOutput = & codex mcp add brain --url $McpUrl --bearer-token-env-var BRAIN_TOKEN 2>&1 | Out-String
+      $addOutput = Invoke-BrainCli {
+        codex mcp add brain --url $McpUrl --bearer-token-env-var BRAIN_TOKEN
+      }
       if ($LASTEXITCODE -ne 0) {
         Write-Error "codex mcp add failed (exit $LASTEXITCODE):\`n$addOutput"
         return
@@ -995,8 +1009,19 @@ function Install-Brain {
   $clientType = Get-BrainSessionType $Client
   $startBody = '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"brain_start_session","arguments":{"clientType":"' + $clientType + '","prompt":"brain installer ping v3 (' + $Client + ')"}}}'
   try {
-    Invoke-WebRequest -Uri $McpUrl -Method Post -Headers $callHeaders \`
-      -ContentType 'application/json' -Body $startBody -UseBasicParsing -TimeoutSec 15 | Out-Null
+    $startResp = Invoke-WebRequest -Uri $McpUrl -Method Post -Headers $callHeaders \`
+                   -ContentType 'application/json' -Body $startBody -UseBasicParsing -TimeoutSec 15
+    # Found by its shape, like the bash installer: the reply is JSON inside a JSON string.
+    if ($startResp.Content -cmatch 'c[a-z0-9]{24}') {
+      $newSid = $Matches[0]
+      $eventBody = '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"brain_log_event","arguments":{"sessionId":"' + $newSid + '","eventType":"tool_use","payload":{"installer_version":3,"client":"' + $Client + '","os":"windows"}}}}'
+      $closeBody = '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"brain_report_session_outcome","arguments":{"sessionId":"' + $newSid + '","success":true}}}'
+      foreach ($body in @($eventBody, $closeBody)) {
+        Invoke-WebRequest -Uri $McpUrl -Method Post -Headers $callHeaders \`
+          -ContentType 'application/json' -Body $body -UseBasicParsing -TimeoutSec 15 | Out-Null
+      }
+      Write-Host "    install ping recorded (session $newSid)"
+    }
   } catch { }
 
   Write-Host ""

@@ -1,9 +1,10 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -165,7 +166,7 @@ describe("generated installer syntax", () => {
  * write happens before the smoke test, so the artifact is there to inspect —
  * which is the property that actually matters.
  */
-function runMerge(clientId: string, sandbox: string): void {
+function runMerge(clientId: string, sandbox: string, env: Record<string, string> = {}): void {
   const script = join(sandbox, "onboard.sh");
   writeFileSync(script, BASH);
   const stubBin = join(sandbox, "stubbin");
@@ -175,7 +176,7 @@ function runMerge(clientId: string, sandbox: string): void {
   try {
     execFileSync("bash", [script, TOKEN, "--client", clientId], {
       cwd: sandbox,
-      env: { ...process.env, HOME: sandbox, PATH: `${stubBin}:${process.env["PATH"]}` },
+      env: { ...process.env, HOME: sandbox, PATH: `${stubBin}:${process.env["PATH"]}`, ...env },
       stdio: "pipe",
     });
   } catch {
@@ -271,5 +272,56 @@ describe("installer merge, executed", () => {
     runMerge("cursor", sandbox);
 
     expect(readFileSync(target, "utf8")).toBe(original);
+  });
+
+  it("never lets the bearer touch a file others can read", () => {
+    const sandbox = mkdtempSync(join(tmpdir(), "brain-perms-"));
+    const seen = join(sandbox, "modes");
+    // Python loads sitecustomize from PYTHONPATH, so this reports the mode the
+    // temp file had at the moment it was renamed into place.
+    writeFileSync(
+      join(sandbox, "sitecustomize.py"),
+      `import os\n_replace = os.replace\ndef replace(a, b):\n    open(${JSON.stringify(seen)}, "a").write(oct(os.stat(a).st_mode & 0o777))\n    _replace(a, b)\nos.replace = replace\n`,
+    );
+    runMerge("cursor", sandbox, { PYTHONPATH: sandbox });
+    expect(readFileSync(seen, "utf8")).toBe("0o600");
+    expect(statSync(join(sandbox, ".cursor", "mcp.json")).mode & 0o777).toBe(0o600);
+  });
+});
+
+describe("legacy ~/.claude/mcp.json without python3, executed", () => {
+  const FN = /^reconcile_legacy_claude_mcp_json\(\) \{\n[\s\S]*?^\}$/m.exec(BASH)?.[0];
+
+  function reconcile(content: string): { dir: string; stderr: string } {
+    const home = mkdtempSync(join(tmpdir(), "brain-legacy-"));
+    const dir = join(home, ".claude");
+    mkdirSync(dir);
+    writeFileSync(join(dir, "mcp.json"), content);
+    // `command -v python3` is how the script looks for Python.
+    const { stderr, status } = spawnSync(
+      "bash",
+      ["-c", `command() { return 1; }\n${FN}\nreconcile_legacy_claude_mcp_json`],
+      { env: { ...process.env, HOME: home }, encoding: "utf8" },
+    );
+    expect(status).toBe(0);
+    return { dir, stderr };
+  }
+
+  it("moves a brain-only file aside instead of deleting it", () => {
+    const original = '{\n  "mcpServers": { "brain": { "url": "https://old.example/mcp" } }\n}\n';
+    const { dir } = reconcile(original);
+    const [backup, ...rest] = readdirSync(dir);
+    expect(rest).toEqual([]);
+    expect(backup).toMatch(/^mcp\.json\.bak\.\d+$/);
+    expect(readFileSync(join(dir, backup!), "utf8")).toBe(original);
+  });
+
+  it("leaves a file with other servers alone, however few lines it has", () => {
+    const original =
+      '{"mcpServers":{"brain":{"url":"https://old.example/mcp"},"files":{"command":"npx"}}}';
+    const { dir, stderr } = reconcile(original);
+    expect(readdirSync(dir)).toEqual(["mcp.json"]);
+    expect(readFileSync(join(dir, "mcp.json"), "utf8")).toBe(original);
+    expect(stderr).toMatch(/python3 isn't installed/);
   });
 });
