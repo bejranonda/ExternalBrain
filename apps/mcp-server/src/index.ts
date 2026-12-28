@@ -26,7 +26,7 @@ import {
 import { envForMcp, getLogger, withRequest, shortId } from "@brain/core";
 import { tools, callTool } from "./tools/index.js";
 import { resources, readResource } from "./resources.js";
-import { authenticate } from "./auth.js";
+import { authenticate, InvalidTokenError } from "./auth.js";
 import { extractBearer } from "./http-helpers.js";
 import { currentServiceNotice, withServiceNotice } from "./service-notice.js";
 
@@ -392,7 +392,19 @@ async function runHttp(): Promise<void> {
       // so the per-request cost for real clients is unchanged.
       try {
         await authenticate(token);
-      } catch {
+      } catch (err) {
+        if (!(err instanceof InvalidTokenError)) {
+          res.writeHead(503, { "content-type": "application/json", "retry-after": "30" });
+          res.end(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              error: { code: -32603, message: "Service temporarily unavailable. Try again shortly." },
+              id: null,
+            }),
+          );
+          log.error({ op: "mcp.auth.unavailable", err }, "could not check a bearer");
+          return;
+        }
         res.writeHead(401, {
           "content-type": "application/json",
           "www-authenticate": 'Bearer realm="brain-mcp"',

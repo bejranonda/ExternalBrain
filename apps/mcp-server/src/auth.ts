@@ -20,11 +20,16 @@ export interface AuthContext {
   capabilities: string[];
 }
 
+/** The credential itself was refused. Anything else `authenticate` throws is an outage. */
+export class InvalidTokenError extends Error {
+  override name = "InvalidTokenError";
+}
+
 export async function authenticate(
   rawToken: string | undefined,
 ): Promise<AuthContext> {
   if (!rawToken) {
-    throw new Error(
+    throw new InvalidTokenError(
       "Missing BRAIN_MCP_TOKEN. Create one at https://brain.example/settings/tokens",
     );
   }
@@ -32,14 +37,14 @@ export async function authenticate(
   const token = await db.mCPToken.findUnique({
     where: { tokenHash },
   });
-  if (!token || token.revokedAt) throw new Error("Invalid token");
+  if (!token || token.revokedAt) throw new InvalidTokenError("Invalid token");
   // Honor the grace-period rotation cutover. A token with scheduledRevokeAt in
   // the past is effectively revoked even before the worker tick cleans it up.
   if (token.scheduledRevokeAt && token.scheduledRevokeAt.getTime() <= Date.now()) {
-    throw new Error("Invalid token");
+    throw new InvalidTokenError("Invalid token");
   }
   if (token.expiresAt && token.expiresAt < new Date()) {
-    throw new Error("Token expired");
+    throw new InvalidTokenError("Token expired");
   }
 
   await db.mCPToken.update({

@@ -1,8 +1,9 @@
 import { defineConfig } from "vitest/config";
 
-// Vitest config for @brain/mcp-server. 14 suites, most of them pure (helpers,
+// Vitest config for @brain/mcp-server. Most suites are pure (helpers,
 // the tools catalog, scope resolution, input validation) and runnable with no
-// Postgres and no HTTP transport.
+// Postgres and no HTTP transport. `auth-outage.test.ts` starts the server
+// itself, on a free port with an unreachable database.
 //
 // Two suites DO talk to a live server, and they are the reason to read this
 // file before adding a third: `auth-gate.test.ts` (read-only — probes that

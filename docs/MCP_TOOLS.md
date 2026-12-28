@@ -406,6 +406,7 @@ The mcp-server emits structured `op="…"` log lines that distinguish probe-shap
 | `op` value | When it fires | What it means |
 |---|---|---|
 | `mcp.unauth` | Request without a Bearer | Auth gate working as intended (most uptime monitors that don't carry a token land here) |
+| `mcp.auth.unavailable` | The bearer could not be checked, normally because the database is down | The client gets 503 with `retry-after`, not 401: its token may be fine. Fix the database; do not rotate tokens |
 | `mcp.session.open` | After a valid-Bearer `initialize` | A client is connecting. Carries `sessionPrefix` + `total` (live session count) |
 | `mcp.tools.list` | Every `tools/list` call | Distinguishes "client is discovering tools" from "client is actually calling them" |
 | `mcp.tool` | Every `tools/call` (ok or error) | Real client work. Carries `tool`, `durMs`, `outcome` |
