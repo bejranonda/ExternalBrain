@@ -47,6 +47,10 @@ Static audit; no job was run, no failure injected, no migration applied.
   (`:230-244`), with the comment explaining the concrete failure it avoids — a
   12-minute backfill being lapped by the 10-minute tick and double-spending
   embedding API.
+  > **Wrong — corrected 2026-12-28 (`KNOWN_ISSUES §0bf`).** This was read from
+  > the comment, not run. `singletonKey` alone dedups nothing on a standard
+  > pg-boss queue. Ticks do not overlap because one worker process handles one
+  > job per queue at a time; a second worker process would run both.
 - **Job payloads are validated at the worker boundary.** `sessionJobSchema`
   (`:20-23`) + `parseSessionJob` (`:96-103`) reject malformed payloads with a log
   line instead of crashing on `findUniqueOrThrow(undefined)`.
@@ -98,7 +102,8 @@ then never carried across to the chat path.**
 
 The practical effect: a provider 429 or 503 during `kea.extract` propagates
 straight out of `callLLMText`, past the handler's `catch`, and re-throws
-(`worker/index.ts:165`). pg-boss retries with backoff — three attempts, then the
+(`worker/index.ts:165`). pg-boss retries with backoff — four attempts (three
+retries; this said three until 2026-12-28, `KNOWN_ISSUES §0bf`), then the
 job is dead and **that session is never extracted from**. Under a sustained rate
 limit every session in the window is lost, and (per R-3) nothing records that it
 happened.
@@ -257,7 +262,7 @@ concerned. Nothing reads that table: there is no admin surface, no cron check, n
 alert.
 
 Combined with R-3 and R-5, an entire class of failure is invisible: KEA
-extraction fails three times, the job goes `failed`, the Session keeps its
+extraction fails on every attempt, the job goes `failed`, the Session keeps its
 `success` outcome, and the only trace is a log line nobody is grepping for.
 
 ```diff
@@ -474,8 +479,7 @@ session status to `FAILED_EXTRACTION` rather than locking the queue. Two halves,
 two different answers:
 
 **The queue does not lock — ✅.** pg-boss isolates the failure to the job:
-retryLimit 3 with backoff, `expireInSeconds` release, `singletonKey` only on the
-cron queues. A dead `kea.extract` cannot block `autoskill.run` or any other
+retryLimit 3 with backoff, `expireInSeconds` release. A dead `kea.extract` cannot block `autoskill.run` or any other
 session's extraction. The "melting the dependency at default cadence" concern in
 the `:48-51` comment is genuinely handled.
 
@@ -528,8 +532,9 @@ extraction-status column rather than overloading it:
 @@ -163,6 +168,18 @@
 +          // Mark the session so a failed extraction is visible in the data,
 +          // not only in a log line. Only on the FINAL attempt — earlier
-+          // retries may still succeed. `job.retryCount` is 0-indexed.
-+          if ((job.retryCount ?? 0) >= 2) {
++          // retries may still succeed. `job.retryCount` is 0 on the first run.
++          // (Said `>= 2` until 2026-12-28, one attempt early: KNOWN_ISSUES §0bf.)
++          if (job.retryCount >= job.retryLimit) {   // needs includeMetadata
 +            await db.session.update({
 +              where: { id: data.sessionId },
 +              data: {
@@ -656,7 +661,7 @@ premise.
 
 **Overall:** the worker is materially better engineered than the average
 background service — explicit per-queue retry policy, payload validation, poison
-handling, cron-overlap prevention, and a backup alarm born of a real incident and
+handling, and a backup alarm born of a real incident and
 built properly. The gaps cluster in one place: **what happens after the retries
 run out.** There is no drain on shutdown, no dead-letter, no failure marker on
 the data, and no error signal from five of the nine handlers. Individually each

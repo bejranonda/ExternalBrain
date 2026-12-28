@@ -259,8 +259,9 @@ Relationship rules:
 Budget: **`MAX_KEA_EXTRACTIONS_PER_DAY`** (default `200`; `0` disables), checked
 in the worker *before* any LLM call. Over quota the session gets
 `extractionStatus = 'skipped_quota'` and the job completes rather than retrying
-— retrying cannot free quota. Failed attempts count against it, because they
-still spent tokens.
+— retrying cannot free quota. Every finished extraction counts, so a session
+closed twice counts twice; so does a session whose extraction failed on every
+retry, because it still spent tokens.
 
 > Until v2.10.0 this line read `MAX_KEA_COST_USD_PER_SESSION=0.05` — a variable
 > **nothing ever read**. It was removed rather than implemented: a per-session
