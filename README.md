@@ -555,9 +555,10 @@ Three knobs bound that spend, all enforced:
 before each Oracle call; an answer the user stops still costs at least the
 reservation), `RATE_LIMIT_ORACLE_PER_DAY` (Oracle requests per client address
 per day) and
-`MAX_KEA_EXTRACTIONS_PER_DAY` (extractions per day, checked before the LLM
-call). A per-session dollar cap for extraction was removed rather than built,
-because it could only fire after the money was spent
+`MAX_KEA_EXTRACTIONS_PER_DAY` (extractions per user/day, a session closed
+twice counting twice, checked before the LLM call). A per-session dollar cap
+for extraction was removed rather than built, because it could only fire after
+the money was spent
 ([KNOWN_ISSUES §0q](./docs/KNOWN_ISSUES.md), `§0be`). Model and rationale:
 [docs/BLUEPRINT.md §11.1](./docs/BLUEPRINT.md).
 </details>

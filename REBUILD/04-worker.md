@@ -69,7 +69,7 @@ apps/worker/
 ## 4.2 pg-boss startup (`src/index.ts`)
 
 ```typescript
-import PgBoss from "pg-boss";
+import { PgBoss } from "pg-boss";
 import { envForWorker } from "@brain/core";
 import { getLogger } from "@brain/core";
 
@@ -102,16 +102,19 @@ async function main() {
     await boss.createQueue(q);
   }
 
-  // Register job handlers
-  await boss.work("kea.extract",       { teamSize: 2 }, handleKEAExtract);
-  await boss.work("autoskill.run",     { teamSize: 2 }, handleAutoskill);
-  await boss.work("kea.cross_extract", { teamSize: 1 }, handleCrossExtract);
-  await boss.work("session.sweep_abandoned", { teamSize: 1 }, handleSessionSweep);
-  await boss.work("evolution.decay",         { teamSize: 1 }, handleDecay);
-  await boss.work("evolution.consolidate",   { teamSize: 1 }, handleConsolidate);
-  await boss.work("evolution.detect-obsolescence",  { teamSize: 1 }, handleObsolescence);
-  await boss.work("evolution.health-snapshot",      { teamSize: 1 }, handleHealthSnapshot);
-  await boss.work("embeddings.backfill", { teamSize: 1 }, handleEmbeddingsBackfill);
+  // Register job handlers. No concurrency option, on purpose: pg-boss then
+  // works each queue one job at a time, which is what keeps cron runs from
+  // overlapping and extraction under the LLM plan's one-request limit. With
+  // `batchSize`, handlers that read `[job]` would drop the rest of the batch.
+  await boss.work("kea.extract", handleKEAExtract);
+  await boss.work("autoskill.run", handleAutoskill);
+  await boss.work("kea.cross_extract", handleCrossExtract);
+  await boss.work("session.sweep_abandoned", handleSessionSweep);
+  await boss.work("evolution.decay", handleDecay);
+  await boss.work("evolution.consolidate", handleConsolidate);
+  await boss.work("evolution.detect-obsolescence", handleObsolescence);
+  await boss.work("evolution.health-snapshot", handleHealthSnapshot);
+  await boss.work("embeddings.backfill", handleEmbeddingsBackfill);
 
   // Cron schedules (UTC)
   await boss.schedule("kea.cross_extract",            "0 6 * * *",   {});
@@ -152,17 +155,20 @@ const EmptyPayload        = z.object({});
 
 ### Job table
 
-| Job name | Trigger | Retry | Expire | Singleton key |
-|----------|---------|-------|--------|---------------|
-| `kea.extract` | Session close (enqueued by MCP) | 3 / exponential backoff | 600s | `kea.extract:<sessionId>` |
-| `autoskill.run` | Session close (enqueued by MCP) | 3 / exponential backoff | 600s | `autoskill.run:<sessionId>` |
-| `kea.cross_extract` | Cron `0 6 * * *` | 1 | 3600s | (singleton via schedule) |
-| `session.sweep_abandoned` | Cron `0 7 * * *` | 1 | 600s | — |
-| `evolution.decay` | Cron `0 2 * * *` | 2 / backoff | 1800s | — |
-| `evolution.consolidate` | Cron `0 3 * * *` | 2 / backoff | 1800s | — |
-| `evolution.detect-obsolescence` | Cron `0 4 * * 0` | 2 | 1800s | — |
-| `evolution.health-snapshot` | Cron `0 5 * * 0` | 1 | 600s | — |
-| `embeddings.backfill` | Cron `*/10 * * * *` | 1 | 600s | (singleton via schedule) |
+`retry` counts retries after the first run: 3 means up to four runs. Pass
+these to `createQueue` (left out of the sketch above).
+
+| Job name | Trigger | Retry | Expire |
+|----------|---------|-------|--------|
+| `kea.extract` | Session close (enqueued by MCP) | 3 / exponential backoff | 600s |
+| `autoskill.run` | Session close (enqueued by MCP) | 3 / exponential backoff | 600s |
+| `kea.cross_extract` | Cron `0 6 * * *` | 1 | 3600s |
+| `session.sweep_abandoned` | Cron `0 7 * * *` | 1 | 600s |
+| `evolution.decay` | Cron `0 2 * * *` | 2 / backoff | 1800s |
+| `evolution.consolidate` | Cron `0 3 * * *` | 2 / backoff | 1800s |
+| `evolution.detect-obsolescence` | Cron `0 4 * * 0` | 2 | 1800s |
+| `evolution.health-snapshot` | Cron `0 5 * * 0` | 1 | 600s |
+| `embeddings.backfill` | Cron `*/10 * * * *` | 1 | 600s |
 
 ---
 
@@ -171,7 +177,8 @@ const EmptyPayload        = z.object({});
 ### `kea-extract.ts`
 
 ```typescript
-export async function handleKEAExtract(job: Job) {
+export async function handleKEAExtract([job]: Job[]) {
+  if (!job) return;
   const { sessionId, userId } = KEAExtractPayload.parse(job.data);
 
   try {
@@ -183,6 +190,8 @@ export async function handleKEAExtract(job: Job) {
       logger.warn({ sessionId }, "session not found — skipping kea.extract");
       return; // do not throw; pg-boss will not retry
     }
+    // Mark the session `failed` only on the last run: with
+    // `includeMetadata: true`, that is `job.retryCount >= job.retryLimit`.
     throw err; // re-throw for pg-boss retry
   }
 }
@@ -199,7 +208,8 @@ function isPrismaNotFound(err: unknown): boolean {
 ### `autoskill-run.ts`
 
 ```typescript
-export async function handleAutoskill(job: Job) {
+export async function handleAutoskill([job]: Job[]) {
+  if (!job) return;
   const { sessionId, userId } = AutoskillPayload.parse(job.data);
   await runForSession(sessionId, userId);
 }
@@ -208,7 +218,7 @@ export async function handleAutoskill(job: Job) {
 ### `kea-cross-extract.ts`
 
 ```typescript
-export async function handleCrossExtract(_job: Job) {
+export async function handleCrossExtract([_job]: Job[]) {
   const windowSize = Number(process.env.CROSS_SESSION_WINDOW ?? 20);
   await runCrossExtractDaily({ windowSize });
 }
@@ -219,7 +229,7 @@ export async function handleCrossExtract(_job: Job) {
 Close sessions that have been open for >24h without an outcome:
 
 ```typescript
-export async function handleSessionSweep(_job: Job) {
+export async function handleSessionSweep([_job]: Job[]) {
   const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const result = await db.session.updateMany({
     where: {
@@ -239,7 +249,7 @@ export async function handleSessionSweep(_job: Job) {
 ### `evolution-decay.ts`
 
 ```typescript
-export async function handleDecay(_job: Job) {
+export async function handleDecay([_job]: Job[]) {
   const result = await decayUnused();
   logger.info(result, "evolution.decay complete");
 }
@@ -248,7 +258,7 @@ export async function handleDecay(_job: Job) {
 ### `evolution-consolidate.ts`
 
 ```typescript
-export async function handleConsolidate(_job: Job) {
+export async function handleConsolidate([_job]: Job[]) {
   const result = await consolidateDuplicates();
   logger.info(result, "evolution.consolidate complete");
 }
@@ -257,7 +267,7 @@ export async function handleConsolidate(_job: Job) {
 ### `evolution-obsolescence.ts`
 
 ```typescript
-export async function handleObsolescence(_job: Job) {
+export async function handleObsolescence([_job]: Job[]) {
   await detectObsolescence();
 }
 ```
@@ -265,7 +275,7 @@ export async function handleObsolescence(_job: Job) {
 ### `evolution-health-snapshot.ts`
 
 ```typescript
-export async function handleHealthSnapshot(_job: Job) {
+export async function handleHealthSnapshot([_job]: Job[]) {
   await snapshotKnowledgeHealth();
 }
 ```
@@ -273,7 +283,7 @@ export async function handleHealthSnapshot(_job: Job) {
 ### `embeddings-backfill.ts`
 
 ```typescript
-export async function handleEmbeddingsBackfill(_job: Job) {
+export async function handleEmbeddingsBackfill([_job]: Job[]) {
   const BATCH_SIZE = 32;
   const MAX_PER_RUN = 256;
   let processed = 0;

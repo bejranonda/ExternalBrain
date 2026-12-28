@@ -8,8 +8,7 @@
  * env test proves the value parses; only a check at the call site proves it
  * gates anything.
  *
- * Lives in core for the same reason as worker-concurrency.test.ts: the worker
- * package has no test runner, so a spec there would never execute.
+ * Lives in core for the same reason as worker-concurrency.test.ts.
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";

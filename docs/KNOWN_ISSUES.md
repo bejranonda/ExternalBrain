@@ -497,7 +497,7 @@ standing review question in [`GUIDELINES §4`](./GUIDELINES.md).
 | ~~**`boss.stop({ wait: true })` does not compile — pg-boss v12 has no `wait` option.**~~ **Fixed (v2.8.0).** The first cut of the graceful-shutdown handler passed an option copied from an older pg-boss API; CI typecheck caught it (`TS2353`). Reading the shipped `types.d.ts` and `index.js` showed `StopOptions` is `{ close?, graceful?, timeout? }` and that **`stop()` already performs the bounded drain itself** — it polls `hasPendingCleanups()` every 500 ms up to `timeout`, then runs `failWip()` and closes the pool. So the hand-rolled 25 s bail timer that called `process.exit(0)` on expiry was not just redundant but *worse*: it would have skipped exactly the cleanup the handler exists to perform. Now `stop({ graceful: true, timeout: 20_000 })`, with the outer timer demoted to a last-resort guard against `stop()` itself hanging (DB unreachable) and deliberately set longer (25 s) so pg-boss wins every normal case. **Lesson: read the dependency's own types before assuming its API** — the correct implementation was simpler than the guess. | `apps/worker/src/index.ts` | done |
 | ~~**5 of 9 worker handlers had no error capture; the worker had no healthcheck.**~~ **Fixed (v2.8.0).** `evolution.{decay,consolidate,detect-obsolescence,health-snapshot}` and `embeddings.backfill` had no `try`/`catch` and no `captureError`, so failures reached neither Sentry nor the structured log — `evolution.decay` erroring nightly looked identical to it working, and `embeddings.backfill` (a 10-min cron) could fail 144×/day in silence. Separately, `worker` was the only long-running service with **no healthcheck**: `restart: unless-stopped` only reacts to a process that *exits*, so a worker wedged on a dropped pg-boss connection stayed "up" forever — and this is the service where failure was already quietest. Both closed. **Follow-up (v2.8.1):** the first healthcheck shipped in v2.8.0 was itself broken — `node -e "require('pg')…"` inside the container failed with `Cannot find module 'pg'`, because under pnpm's isolated `node_modules` `pg` is not resolvable from `/app/apps/worker` even though pg-boss depends on it. Caught by reading `docker inspect .State.Health.Log` after the deploy, not by CI (compose healthchecks are not exercised by any gate). Replaced with a liveness endpoint served by the worker itself, probed via Node's built-in `fetch` — which requires nothing from `node_modules` at all. The endpoint answers only after `boss.getQueue()` round-trips to the pgboss schema, so green means "this process can still reach its queue", not merely "the event loop runs". **A permanently-unhealthy container is worse than no healthcheck** — it trains operators to ignore health status. | `apps/worker/src/index.ts`, `deploy/docker-compose.yml` | done |
 | ~~**MCP token project-scope is enforced on writes but ignored on every read path.**~~ **Fixed (v2.10.0).** `apps/mcp-server/src/scope.ts` is now the single resolver every read path calls, deliberately one helper rather than four copies — the audit's own finding was that this class of bug is *hardening applied in one place and not its siblings* (GUIDELINES §4). `brain_retrieve_knowledge` (which took the project from **client input** and never compared it), `brain_ask_oracle` (which never passed a projectId at all, though `ask()` has always accepted one) and `brain_session_search` now confine to the token's project; a foreign `projectId` throws `FORBIDDEN_PROJECT` rather than being silently narrowed, because a caller that asked for project B and got project A's answers has wrong data, not less. Resources: `style-profile` and `recent-sessions` scoped. **Two are deliberately NOT scoped, and that is a schema fact rather than an omission:** `brain_find_skill` and `brain://user/active-skills` read `Skill`, which has **no `ownerProjectId` column at all** — there is no project boundary to cross, and pretending otherwise would mean returning nothing. `brain://user/peer-card` already reads the user-level card (`ownerProjectId IS NULL`), which is a user fact by definition. **Decided 2026-08-03: skills stay user/team-level — no project partition.** Two reasons. (a) *There is no correct backfill*: a skill is distilled from work that may span several projects, so existing rows would have to be either NULLed (silently hiding every existing skill from scoped tokens) or assigned arbitrarily, which is fabricating data to satisfy a schema. The unique key `(skillId, ownerUserId)` would also have to change, and adding the project to it duplicates the same skill per project where it then drifts. (b) *It fights what a Skill is for*: `Knowledge` is atomic and project-bound; a Skill is a portable recipe — `BLUEPRINT §11.2` plans to sell them as packs and the exporter writes them to `.claude/skills/` and `.cursor/rules/`. Portability is the point. `Skill` already carries `scope` and `ownerTeamId`; it has no project axis because it isn't a project-level artifact. the right primitive is a **token capability** — one column on `MCPToken`, no backfill, generalising to every future surface. **Built in v2.12.0** (`MCPToken.capabilities`: an allow-list where empty = unrestricted, so no existing token changed and there was no backfill to invent). Enforced in one place for `retrieve` / `teach` / `find_skill` / `session_search` / `ask_oracle` and the `active-skills` / `recent-sessions` resources; configurable at `/settings/tokens`; shown as a `Limited:` chip on any restricted token. Session-lifecycle tools are deliberately exempt — a token that cannot open a session is not a token, it is a confusing spelling of "revoked". See `KNOWLEDGE §12.21a`. 10 unit tests on the resolver, plus DB-backed cases in `cross-user-isolation.test.ts` — each of the latter carries a **control assertion** proving the row IS reachable unscoped, since asserting a scoped token can't see another *user's* row would be vacuous (both queries already filter `userId`). | `apps/mcp-server/src/scope.ts`, `tools/{retrieve,oracle,session-search}.ts`, `resources.ts` | done |
-| ~~**A failed KEA extraction leaves no trace on the session.**~~ **Fixed (v2.9.0, operator-authorized migration 2026-08-03).** `Session` gains `extractionStatus` / `extractionError` / `extractionAt`, written by the `kea.extract` handler. Kept **separate from `outcome`** on purpose: `outcome` is the CLIENT's report of whether the user's coding task succeeded, and the two are unrelated — a session can succeed for the user and still lose its extraction to a provider 429. Marked `failed` only on the **final** attempt (`retryCount >= KEA_RETRY_LIMIT - 1`), since an earlier failure may still recover and a row reading `failed` that later extracted fine is worse than no marker. `KEA_RETRY_LIMIT` is now a single constant shared by the queue definition and the handler so the two cannot drift. Status bookkeeping swallows its own errors — if the write fails, the interesting error is the one that got us there. Existing rows read NULL (extraction status unknown) rather than being backfilled as successful. | `packages/db/prisma/schema.prisma`, `apps/worker/src/index.ts` | done |
+| ~~**A failed KEA extraction leaves no trace on the session.**~~ **Fixed (v2.9.0, operator-authorized migration 2026-08-03).** `Session` gains `extractionStatus` / `extractionError` / `extractionAt`, written by the `kea.extract` handler. Kept **separate from `outcome`** on purpose: `outcome` is the CLIENT's report of whether the user's coding task succeeded, and the two are unrelated — a session can succeed for the user and still lose its extraction to a provider 429. Marked `failed` only on the **final** attempt (the check was one attempt early until 2026-12-28, `§0bf`), since an earlier failure may still recover and a row reading `failed` that later extracted fine is worse than no marker. `KEA_RETRY_LIMIT` is now a single constant shared by the queue definition and the handler so the two cannot drift. Status bookkeeping swallows its own errors — if the write fails, the interesting error is the one that got us there. Existing rows read NULL (extraction status unknown) rather than being backfilled as successful. | `packages/db/prisma/schema.prisma`, `apps/worker/src/index.ts` | done |
 | ~~**`glm-*` routed to two different providers — cross-session KEA had been dead for eight nights.**~~ **Fixed (v2.11.0), and found BY the queue-health surface within minutes of building it.** `oracle.ts` decided provider with `useAnthropicSdk()`: `claude*` → Anthropic, **and anything at all when `ANTHROPIC_BASE_URL` is set**, because that variable means an Anthropic-compatible gateway (Z.ai/GLM, Bedrock, a Vertex proxy) fronts every model and takes provider-native names verbatim. `llm.ts::callLLMText` had its own rule: `glm*`/`qwen*` → **DashScope**, ignoring the gateway entirely. On a host with `ANTHROPIC_BASE_URL` set and `ORACLE_MODEL=glm-5.1`, the Oracle worked and `callLLMText` died on `DASHSCOPE_API_KEY is unset`. `kea.cross_extract` inherits `ORACLE_MODEL` when `CROSS_SESSION_KEA_MODEL` is unset and is `retryLimit: 1`, so it failed once and died **every night from 2026-07-28 to 2026-08-04 — 8 consecutive runs, zero cross-session extraction** — while every health check, smoke test and lockdown audit stayed green. One predicate now, exported from `llm.ts` and imported by `oracle.ts`, with four regression tests pinning both the gateway and no-gateway cases. **This is the fifth instance of the same defect class in this audit arc** (clipboard, 429-retry, token scope, captureError, now provider routing): one rule, two implementations, silently disagreeing. | `packages/core/src/llm.ts`, `oracle.ts` | done |
 | ~~**No dead-letter queue on any of the nine pg-boss queues.**~~ **Fixed (v2.11.0, corrected twice — v2.11.1 and v2.11.2).** Two mistakes worth keeping, because both looked like success. **(1) `expireInSeconds` where `retentionSeconds` was meant** — pg-boss asserts a 24-hour ceiling on expiry, so `createQueue` threw *"expiration cannot exceed 24 hours"* before any handler registered and the worker crash-looped in production. Expiry is how long a job may sit ACTIVE; retention is how long it is KEPT. I had checked that the option *existed* without checking what it *meant*. **(2) `createQueue` is a no-op on an existing queue** — it does not reconcile options. Every real brain has run before, so the queues predated the config and `deadLetter` silently never attached: the `dlq` row appeared, `dead_letter` stayed NULL on all three source queues, and the feature was **inert while looking installed**. Fixed by calling `updateQueue` alongside. Caught only by querying `pgboss.queue` after the deploy rather than trusting a green smoke — the row existing is not the same claim as the wiring existing.**Original fix:** An exhausted job moved to `failed` in `pgboss.job` and stopped existing as far as the platform was concerned — no surface, no cron check, no alert. The three session-scoped queues (`kea.extract`, `autoskill.run`, `kea.cross_extract`) now dead-letter to `dlq`, read by **`GET /api/admin/queue-health`** and a `QueueHealthCard` beside `BackupStatusCard` — the same shape that solved the three-week silent backup failure (§0f), because a failure with no surface is indistinguishable from success. Cron queues deliberately do NOT dead-letter: a missed nightly decay is corrected by tomorrow's run, so routing them there would fill the inbox with entries nobody acts on — and an inbox nobody acts on is the thing this replaces. **Note on the API:** `deadLetter` is on pg-boss v12's `Queue`, not `QueueOptions`; the audit's proposed `createQueue(…, { deadLetter })` diff was written against `QueueOptions` and would not have compiled. The card also reports per-queue `failed` counts over 24 h — the leading indicator, since jobs that fail and then retry successfully never reach the DLQ at all. | `createQueue` sets `retryLimit` / `retryBackoff` / `expireInSeconds` on all of them and no `deadLetter`, so a job that exhausts its retries moves to `failed` in `pgboss.job` and nothing ever reads it — no admin surface, no cron check, no alert. Same failure shape as the three-week silent backup failure (§0f), which was solved with a status endpoint + an admin tile; the same shape of fix applies (`/api/admin/queue-health` beside `BackupStatusCard`). | `apps/worker/src/index.ts` | done |
 | ~~**Oracle's "copy answer" gives no feedback and throws on a non-secure origin.**~~ **Fixed (v2.11.0).** `onCopy` now returns whether the write landed and `TurnView` owns a per-turn `copyState`, rendering `Copied` / `Clipboard unavailable`. New `oracle.copied` + `oracle.copy_unavailable` keys in all three locales. **The first attempt reached for `common.copied`, which does not exist** — `copied` lives under `sessions` and `welcome` — and `translate()` would have rendered the literal string `common.copied` to users. Caught by grepping for the key rather than assuming it. Last unhardened clipboard call site. | `oracle.tsx:203` is a bare `void navigator.clipboard.writeText(turn.answer)` — no guard, no `copied` state. It is the only remaining unhardened clipboard call site after v2.8.0 (`token-install-wizard`, `skills` ×2, `agent-prompts-card` and now `settings/org` all handle it). Needs a `copied` prop threaded through `TurnView`. | `apps/web/components/brain/oracle.tsx` | done |
@@ -3394,14 +3394,20 @@ sending:
   timer like 1.5.31's fixed 5 minutes. Each request gets the closure
   sentence. Nothing in the request says who it is: the closure server
   logs no token, and every account's token had expired by 11-13 anyway.
-  The only way that person can reach the operator is the contact on the
-  closure page, `hello@autobahn.bot`, which still reaches no one (HANDOFF).
+  **Corrected 2026-12-28: at least one of these sessions was the operator.**
+  Later activity followed on 12-21 (4 requests), 12-22 (56) and 12-23 (62),
+  then none up to 12-28 16:50 UTC. The last session, 12-23 21:45–21:51,
+  came from the same address as the operator's own login to this host two
+  minutes later. The other sessions are not matched to anyone. So this was
+  never evidence of a user in need of help, and it does not make the
+  unread `hello@` contact more urgent (`APPROACH §5ct`). What ends it is
+  removing the `brain` server from Antigravity's MCP settings.
 - **Method slip.** The 12-17 record said nothing reached the MCP host "on
   12-17" from a log read at 05:35 UTC. A count of the day that has not
   ended is a count up to a time; write the time (`APPROACH §5cp`).
 - **No Antigravity request after 12-19 20:06 UTC (checked 12-21 13:11
-  UTC).** 12-20 was a Sunday, and on 12-19 the first request came at
-  13:47, so this does not yet show the server was removed. Each working
+  UTC).** It was not removed: requests came again from 12-21 to 12-23 (see
+  the correction above). Each working
   session also opened with 2 requests from `2.41.3` (12-17 23:22, 12-19
   13:47) before the main version took over. On the web side, the browser
   user agents asking for `/settings/data` and `/signin` since the close are
@@ -3541,6 +3547,80 @@ yet enforced". It was removed in v2.10.0 and replaced by
 `MAX_KEA_EXTRACTIONS_PER_DAY` (`§0q`). The README now lists the three
 enforced knobs, and says the Oracle request limit is per address.
 
+## 0bf. The worker relied on pg-boss options that do something else, or nothing (2026-12-28, after the closure)
+
+**Found by writing the first test that runs the worker.** Importing
+`apps/worker/src/index.ts` starts it, so every earlier test of it was a
+search through its source. `worker.test.ts` starts it as its own process,
+against a real Postgres and pg-boss, with a local HTTP server in the LLM
+provider's place. Each claim below was then measured on pg-boss 12.43.
+
+| The code assumed | pg-boss 12 does | Effect |
+|---|---|---|
+| `retryLimit: 3` is three attempts | It counts retries: up to **four** runs, `retryCount` 0 to 3 | A session was marked `failed` while one attempt was still to come, until that attempt overwrote it. The status is only stored (no page shows it), so the damage was a wrong row in the database for the length of the last backoff |
+| `singletonKey` stops a duplicate job | Alone, on a standard queue, it does nothing. It needs `singletonSeconds` or a queue policy, which must be set when the queue is created | A session closed twice was extracted twice. Cron runs were never protected by it |
+| `teamSize` sets concurrency | Not an option in v12; it is `localConcurrency` | `worker-concurrency.test.ts` refused an option that does nothing and would have let the real one through |
+
+**The daily limit was wrong too.** `MAX_KEA_EXTRACTIONS_PER_DAY` counted
+*sessions* with an extraction today. A session closed again was extracted
+again, and the second LLM call was not counted, so closing one session
+repeatedly went past the limit. It now counts audit rows: the
+`kea.extract_session` row every finished run already wrote, and a new
+`kea.extract_failed` row for a run that used up its retries. The first fix
+still read failures from the session's status, which had the same hole twice:
+a session that kept failing counted once, and being skipped replaced
+`failed` with `skipped_quota` and gave the slot back. A row that is only ever
+added cannot be undone by the next close. *Accepted:* `writeAudit` logs a
+failed insert and carries on, so a database error at that moment leaves one
+run uncounted. The status update it replaced did the same, and a user cannot
+cause it.
+
+**Effect on the hosted trial: none found.** The final dump shows 68
+extractions over 66 sessions. Two sessions ran twice, and no session ended
+as `failed`.
+
+**Fixed.**
+- The last attempt is `job.retryCount >= job.retryLimit`, both read from the
+  job, because a producer may override the queue's limit.
+- The `singletonKey`s are gone, not repaired. A second close may carry new
+  learnings, so it should run again, and now it counts. Cron runs do not
+  overlap because one worker process handles one job per queue at a time.
+  That makes **exactly one worker process** a requirement; the file header
+  used to recommend adding more.
+- The concurrency test refuses `localConcurrency` and `batchSize`. Run
+  against the real worker, `batchSize: 2` completed the second of two jobs
+  without processing it, because every handler reads only `[job]`.
+
+**Where the mistakes came from.** `03_RELIABILITY_AUDIT.md` (v2.7.1)
+certified "cron overlap is prevented" from a code comment, and its suggested
+snippet had the off-by-one. `RECREATE_EXTERNAL_BRAIN.md` and `REBUILD/`
+repeated both, and also used `sendOnce`, `teamSize` and a default import,
+none of which pg-boss 12 has. A rebuild from those pages would not have
+started. All are corrected; the audit keeps its text with dated notes.
+
+**Not covered yet:** `autoskill.run`, `kea.cross_extract`, the evolution
+jobs, the embeddings backfill and the sunset notices still have no test that
+runs them through the worker.
+
+**Also in this batch.**
+- **`pnpm --filter @brain/web dev` could not start.** The script ran
+  Turbopack, which cannot resolve the workspace's `.js` → `.ts` imports; only
+  the build script passed `--webpack`. Docker-based development
+  (`dev-up.sh`, `reload.sh`) builds, so nobody noticed. Two documents
+  credited a `bundler: "webpack"` setting that `next.config.ts` never had.
+- **Two new high advisories, both by override.** `mysql2` (GHSA-f763-mv98-7rv9,
+  a Prisma CLI peer that a Postgres install never loads) and `es-toolkit`
+  (GHSA-mc5p-3gj7-h877, through mermaid, which does not call the affected
+  function). `pnpm audit` is back to one high, `effect` (`§0bc`). GitHub's
+  Dependabot alerts are off for this repository, so nothing announces a new
+  advisory; only running `pnpm audit` shows it, and CI fails only on
+  critical.
+- **#326 brought five releases less than a week old**, one of them
+  `fast-deep-equal`'s first release in six years. Waiting would not have
+  helped: Dependabot rebases when `main` moves and resolves the newest
+  versions again. They were held at `main`'s versions in a commit on the PR
+  (`GUIDELINES`).
+
 ## 1. Scaffolding-level issues (v0.1+)
 
 The scaffolding has been substantially wired in the GUI↔backend pass (2026-04-21). Known remaining gaps:
@@ -3560,7 +3640,7 @@ The scaffolding has been substantially wired in the GUI↔backend pass (2026-04-
 | ~~**No rate limiting.**~~ `apps/web/proxy.ts` enforces per-IP sliding windows for `/api/*` (`RATE_LIMIT_ORACLE_PER_DAY`, `RATE_LIMIT_KEA_PER_HOUR`, `RATE_LIMIT_MCP_PER_MINUTE`) with `x-ratelimit-*` headers. In-memory; swap for Redis before multi-node. | `apps/web/proxy.ts` | done |
 | **Object storage adapter not implemented.** Env vars exist; code paths don't. | `packages/core/src/storage.ts` (missing) | Phase 2 |
 | **Tweaks (language/theme/accent/density) are localStorage-only.** A Prisma model + migration is needed to sync settings across devices. Blocked on user approval for schema migration. | `apps/web/lib/brain/tweaks.ts` | Phase 1 |
-| **Turbopack cannot resolve NodeNext-style `.js→.ts` imports** across workspace packages. `apps/web` must build with `next build --webpack`. Revisit if Turbopack adds `extensionAlias` support. | `apps/web/next.config.ts` | Phase 2 |
+| **Turbopack cannot resolve NodeNext-style `.js→.ts` imports** across workspace packages. `apps/web` must run and build with `--webpack` (the `dev` script lacked it until 2026-12-28, `§0bf`). Revisit if Turbopack adds `extensionAlias` support. | `apps/web/next.config.ts` | Phase 2 |
 | **retrieveScored pulls a 20-candidate window on every call.** Fine for dev; may need result caching at scale. | `packages/core/src/kra.ts::retrieveScored` | Phase 2 |
 | ~~**Teach modal creates Knowledge rows with no embedding.**~~ The worker's `embeddings.backfill` job (every 10 min) picks up any row with `embedding IS NULL` — covers both Teach-modal rows and user-imported Knowledge. | — | done |
 | **No WebSocket/SSE for LiveExtraction.** Polls every 15 s. Acceptable for MVP; should move to SSE before public launch. | `apps/web/components/brain/dashboard.tsx` | Phase 2 |
@@ -3628,7 +3708,7 @@ The scaffolding has been substantially wired in the GUI↔backend pass (2026-04-
 | Issue | Where | Fix by |
 |---|---|---|
 | **First-ever build on a fresh VM or after a BuildKit-builder wipe still costs ~20–30 min.** The cache-mount commit (`abd0caa`) prevents *recurrence* of that cold-path cost, not the first occurrence — webpack has no prior module graph to rehydrate from on run 1. Operators provisioning a new VPS should expect that hit once, after which warm-to-warm rebuilds run ~2.5–3 min and hot-`.next/cache` rebuilds drop webpack compile to ~40 s. Documented in `deploy/DEPLOY.md §"Build speed"` with the measured table. | `deploy/Dockerfile`, `deploy/DEPLOY.md` | docs-only — accepted behaviour |
-| **Webpack compile on `next build --webpack` is still the tall pole at 40 s warm-warm / 112 s warm-cold.** The real fix is Turbopack, which we can't adopt until it supports `extensionAlias` (workspace packages export `.js` but the actual files are `.ts`). Every Next major release should be re-evaluated for Turbopack readiness. Until then the webpack cache mount is the best we have. | `apps/web/next.config.ts` (`bundler: "webpack"`), `docs/GUIDELINES.md §10` | next Next major |
+| **Webpack compile on `next build --webpack` is still the tall pole at 40 s warm-warm / 112 s warm-cold.** The real fix is Turbopack, which we can't adopt until it supports `extensionAlias` (workspace packages export `.js` but the actual files are `.ts`). Every Next major release should be re-evaluated for Turbopack readiness. Until then the webpack cache mount is the best we have. | `apps/web/package.json` (`--webpack`), `docs/GUIDELINES.md §10` | next Next major |
 | **No CI assertion that the build-speedup flags are honoured.** A well-meaning future edit could drop `DOCKER_BUILDKIT=1` or delete a `--mount=type=cache,...` line and we'd only notice next deploy. A CI smoke-build that grep's the `--progress=plain` output for the expected `RUN --mount=type=cache,...` lines would catch the regression cheaply. | `.github/workflows/ci.yml`, `deploy/Dockerfile` | Phase 5+ |
 
 ### Newly documented 2026-04-24 (AI-readable logging wave)

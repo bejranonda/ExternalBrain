@@ -259,8 +259,9 @@ Relationship rules:
 Budget: **`MAX_KEA_EXTRACTIONS_PER_DAY`** (default `200`; `0` disables), checked
 in the worker *before* any LLM call. Over quota the session gets
 `extractionStatus = 'skipped_quota'` and the job completes rather than retrying
-— retrying cannot free quota. Failed attempts count against it, because they
-still spent tokens.
+— retrying cannot free quota. Every finished extraction counts, so a session
+closed twice counts twice; so does a session whose extraction failed on every
+retry, because it still spent tokens.
 
 > Until v2.10.0 this line read `MAX_KEA_COST_USD_PER_SESSION=0.05` — a variable
 > **nothing ever read**. It was removed rather than implemented: a per-session
@@ -490,7 +491,7 @@ The generated tree is in `.gitignore`. Every fresh clone must run `pnpm --filter
 
 ### 12.5 Build toolchain — webpack required for NodeNext imports
 
-`apps/web` must be built with `next build --webpack` (not Turbopack). The cause is NodeNext module resolution: workspace packages export `.js` extensions in their `exports` map but the actual files are `.ts`, and Turbopack does not yet support `extensionAlias` to remap them. The `next.config.ts` sets `bundler: "webpack"` to enforce this. If a future Next.js or Turbopack release adds `extensionAlias`, the override can be removed — but validate with `next build` before switching.
+`apps/web` must be run and built with `--webpack` (`next dev` and `next build`), not Turbopack. The cause is NodeNext module resolution: workspace packages export `.js` extensions in their `exports` map but the actual files are `.ts`, and Turbopack does not yet support `extensionAlias` to remap them. The flag is in both scripts of `apps/web/package.json`; `next.config.ts` holds only the `extensionAlias` that webpack needs. If a future Next.js or Turbopack release adds `extensionAlias`, the flags can be removed — but validate both `next dev` and `next build` before switching.
 
 ### 12.14 The auth-mode truth table (2026-04-24, updated for Credentials)
 
@@ -537,7 +538,7 @@ The three BuildKit cache mounts in `deploy/Dockerfile` (pnpm store, webpack modu
 
 **Operational implication.** If a deploy suddenly goes back to 20+ min after being consistently ~3 min, something wiped the BuildKit builder — `docker buildx inspect default` will say `Status: stopped` or show a fresh UUID. Re-running the deploy populates it again.
 
-The structural lock-in is `bundler: "webpack"` in `apps/web/next.config.ts`, required because Turbopack doesn't yet support `extensionAlias` (workspace packages publish `.js` in their exports map but the source files are `.ts`). When Turbopack closes that gap we can drop the override and the `.next/cache` mount becomes obsolete. Until then, webpack's module cache is the knob that matters.
+The structural lock-in is the `--webpack` flag in `apps/web/package.json`, required because Turbopack doesn't yet support `extensionAlias` (workspace packages publish `.js` in their exports map but the source files are `.ts`). When Turbopack closes that gap we can drop the flag and the `.next/cache` mount becomes obsolete. Until then, webpack's module cache is the knob that matters.
 
 See `deploy/DEPLOY.md §"Build speed"` for the full table and `docs/GUIDELINES.md §10` for the Dockerfile pattern.
 

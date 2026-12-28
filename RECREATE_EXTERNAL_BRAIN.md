@@ -500,7 +500,8 @@ tokenId; organizationId; projectId }`.
    userFeedbackComment?, durationMs, tokensUsed, learnings?(≤5 of {trigger,rule,rationale,
    type,source,confidence?})}`. Validates session ownership; persists learnings as events;
    closes session (`endedAt`, `outcome`); computes SQS; bumps confidence on `knowledgeUsed`;
-   enqueues `kea.extract` + `autoskill.run` (singletonKey per session). Returns `{sqs, queued[],
+   enqueues `kea.extract` + `autoskill.run` (again on a second close, which may carry new
+   learnings). Returns `{sqs, queued[],
    hint?}` — `hint` appears when the close failed/down-voted with no learnings.
 7. **`brain_teach_knowledge`** — `{type, trigger(≥5), rule(≥10), rationale?, instead?,
    scope?(global|user|project,default user), projectId?, framework?, language?, tags[],
@@ -546,19 +547,28 @@ handler boundary; treat Prisma `P2025` (session gone) as terminal success, not a
 > touched by v10 fails `boss.start()`. Ship a `scripts/pgboss-version-check.sh` that runs
 > before worker start and exits non-zero if the existing `pgboss` schema is below v25.
 
+> **Invariant — one job per queue at a time.** Never pass `localConcurrency` or `batchSize`:
+> handlers read only `[job]`, so the rest of a batch would be completed unprocessed. This is
+> also what keeps cron runs from overlapping (`singletonKey` alone dedups nothing on a
+> standard queue), so run **one** worker process.
+>
+> **Invariant — retries, not attempts.** `retryLimit: 3` runs a job up to 4 times. Mark a
+> session `failed` only when `job.retryCount >= job.retryLimit` (`includeMetadata: true`).
+> Count the daily extraction limit per run, not per session.
+
 **Jobs** (name · trigger · payload · retry):
 
 | Job | Trigger | Payload | Retry/expire |
 |---|---|---|---|
-| `kea.extract` | enqueued on session close | `{sessionId,userId}` | 3 / backoff / 600s, singleton per session |
-| `autoskill.run` | enqueued on session close | `{sessionId,userId}` | 3 / backoff / 600s, singleton |
-| `kea.cross_extract` | cron `0 6 * * *` | `{}` | 1 / 3600s, singleton |
+| `kea.extract` | enqueued on session close | `{sessionId,userId}` | 3 / backoff / 600s |
+| `autoskill.run` | enqueued on session close | `{sessionId,userId}` | 3 / backoff / 600s |
+| `kea.cross_extract` | cron `0 6 * * *` | `{}` | 1 / 3600s |
 | `session.sweep_abandoned` | cron `0 7 * * *` | `{}` | 1 / 600s — close sessions idle >24h as `abandoned` |
 | `evolution.decay` | cron `0 2 * * *` | `{}` | 2 / backoff / 1800s |
 | `evolution.consolidate` | cron `0 3 * * *` | `{}` | 2 / backoff / 1800s |
 | `evolution.detect-obsolescence` | cron `0 4 * * 0` (Sun) | `{}` | 2 / 1800s |
 | `evolution.health-snapshot` | cron `0 5 * * 0` (Sun) | `{}` | 1 / 600s |
-| `embeddings.backfill` | cron `*/10 * * * *` | `{}` | 1 / 600s, singleton |
+| `embeddings.backfill` | cron `*/10 * * * *` | `{}` | 1 / 600s |
 
 **Embeddings backfill:** find `Knowledge` (and `Skill`) with `embedding IS NULL AND
 deletedAt IS NULL` ordered by `createdAt`, process in batches of 32 (cap 256/cron run),

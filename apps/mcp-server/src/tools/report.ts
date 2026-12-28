@@ -258,15 +258,15 @@ export const reportSessionOutcome: ToolDef = {
     //    Previously raw-SQL INSERT against pgboss.job, which silently
     //    failed when the v12 schema dropped/renamed columns. Now uses the
     //    public API with retry/backoff defaults from `jobs.ts`.
+    //    Closing a session again queues both again, on purpose: the second
+    //    close can carry new learnings. It counts as another extraction.
     const queued: string[] = [];
     for (const [name, payload] of [
       ["kea.extract", { sessionId: input.sessionId, userId: auth.userId }],
       ["autoskill.run", { sessionId: input.sessionId, userId: auth.userId }],
     ] as const) {
       try {
-        await enqueueJob(name, payload, {
-          singletonKey: `${name}:${input.sessionId}`,
-        });
+        await enqueueJob(name, payload);
         queued.push(name);
       } catch (err) {
         log.warn(

@@ -265,7 +265,7 @@ The `source` field tells the agent whether the project was pinned by the token o
 3. Close session: `endedAt = now()`, `outcome = success ? "success" : "failed"`, compute SQS
 4. Bump confidence on `knowledgeUsed` IDs (they got used → small confidence increment)
 5. If `userFeedback` provided: create `Feedback` row
-6. Enqueue `kea.extract` + `autoskill.run` (singleton key per session, so idempotent on retry)
+6. Enqueue `kea.extract` + `autoskill.run` (a second close enqueues them again: it may carry new learnings)
 7. Return: `{ sqs: number, queued: ["kea.extract", "autoskill.run"], hint?: string }`
 
 **`hint`** appears when: session failed (`success=false`) OR `userFeedback="down"`, AND
@@ -389,7 +389,7 @@ All resources require the same Bearer auth as tools.
 ## 3.6 Job enqueueing (`src/jobs.ts`)
 
 ```typescript
-import PgBoss from "pg-boss";
+import { PgBoss } from "pg-boss";
 
 let boss: PgBoss | null = null;
 
@@ -403,22 +403,25 @@ export async function getBoss(): Promise<PgBoss> {
 
 export async function enqueueKEAExtract(sessionId: string, userId: string) {
   const b = await getBoss();
-  await b.sendOnce(
+  await b.send(
     "kea.extract",
     { sessionId, userId },
-    { key: `kea.extract:${sessionId}` }  // singleton per session
+    { retryLimit: 3, retryBackoff: true, expireInSeconds: 600 }
   );
 }
 
 export async function enqueueAutoskill(sessionId: string, userId: string) {
   const b = await getBoss();
-  await b.sendOnce(
+  await b.send(
     "autoskill.run",
     { sessionId, userId },
-    { key: `autoskill.run:${sessionId}` }
+    { retryLimit: 3, retryBackoff: true, expireInSeconds: 600 }
   );
 }
 ```
+
+Do not add a `singletonKey` to make this idempotent: alone, on a standard
+queue, it dedups nothing (`KNOWN_ISSUES §0bf`).
 
 ---
 

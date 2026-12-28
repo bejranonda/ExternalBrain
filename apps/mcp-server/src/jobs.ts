@@ -61,9 +61,7 @@ async function getBoss(): Promise<PgBoss> {
 }
 
 export interface EnqueueOptions {
-  /** Idempotency key — pg-boss dedups within a singleton-key window. */
-  singletonKey?: string;
-  /** Number of retries on handler throw. Default: 3. */
+  /** Number of retries on handler throw, after the first run. Default: 3. */
   retryLimit?: number;
   /** Exponential backoff between retries. Default: true. */
   retryBackoff?: boolean;
@@ -77,16 +75,11 @@ export async function enqueueJob<T>(
   opts: EnqueueOptions = {},
 ): Promise<string | null> {
   const boss = await getBoss();
-  // Build the SendOptions object lazily — pg-boss types use
-  // exactOptionalPropertyTypes; passing { singletonKey: undefined } is
-  // rejected. Spread only the keys we actually have.
-  const sendOpts: Record<string, unknown> = {
+  const id = await boss.send(jobName, payload as Record<string, unknown>, {
     retryLimit: opts.retryLimit ?? 3,
     retryBackoff: opts.retryBackoff ?? true,
     expireInSeconds: opts.expireInSeconds ?? 600,
-  };
-  if (opts.singletonKey !== undefined) sendOpts.singletonKey = opts.singletonKey;
-  const id = await boss.send(jobName, payload as Record<string, unknown>, sendOpts);
+  });
   log.debug({ jobName, jobId: id }, "enqueued");
   return id;
 }
