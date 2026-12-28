@@ -3570,7 +3570,10 @@ repeatedly went past the limit. It now counts audit rows: the
 still read failures from the session's status, which had the same hole twice:
 a session that kept failing counted once, and being skipped replaced
 `failed` with `skipped_quota` and gave the slot back. A row that is only ever
-added cannot be undone by the next close.
+added cannot be undone by the next close. *Accepted:* `writeAudit` logs a
+failed insert and carries on, so a database error at that moment leaves one
+run uncounted. The status update it replaced did the same, and a user cannot
+cause it.
 
 **Effect on the hosted trial: none found.** The final dump shows 68
 extractions over 66 sessions. Two sessions ran twice, and no session ended

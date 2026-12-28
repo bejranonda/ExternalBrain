@@ -6,9 +6,11 @@
  * `retryLimit: 3` four attempts, that `singletonKey` alone dedups nothing, or
  * that it has no `teamSize` (KNOWN_ISSUES §0bf).
  *
- * The queues live in a schema of their own, dropped at the end. The sweep test
- * is the one that reaches past its own rows: like the real cron, it closes
- * every session in the database idle for more than 24 hours.
+ * The queues live in a schema of their own, dropped at the end, but the jobs
+ * are the real ones: the sweep closes every idle session in the database, and
+ * a cron that comes due during the run works on all of its rows. So a reachable
+ * DATABASE_URL is not enough here. Set REQUIRE_TEST_DB=1, as CI does, to say
+ * the database is disposable.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -24,10 +26,7 @@ const WORKER = fileURLToPath(new URL("../..", import.meta.url));
 const HOUR = 60 * 60 * 1000;
 const DAILY_LIMIT = 4;
 
-const dbReachable = await db.user.count().then(() => true).catch(() => false);
-// CI sets REQUIRE_TEST_DB=1: there a missing database fails this suite
-// rather than turning it into a green skip.
-const guard = dbReachable || process.env.REQUIRE_TEST_DB === "1" ? describe : describe.skip;
+const guard = process.env.REQUIRE_TEST_DB === "1" ? describe : describe.skip;
 
 async function until<T>(what: string, read: () => Promise<T | null | undefined | false>, ms = 45_000): Promise<T> {
   const deadline = Date.now() + ms;
