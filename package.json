@@ -18,11 +18,11 @@
     "hash-admin-password": "pnpm --filter @brain/worker exec tsx ../../scripts/hash-admin-password.ts"
   },
   "devDependencies": {
-    "turbo": "^2.11.14",
+    "turbo": "^2.11.17",
     "typescript": "^6.0.0",
-    "@types/node": "^25.0.0",
-    "prettier": "^3.10.2",
-    "eslint": "^10.16.0"
+    "@types/node": "^25.9.13",
+    "prettier": "^3.10.3",
+    "eslint": "^10.17.0"
   },
   "engines": {
     "node": ">=24.0.0",
