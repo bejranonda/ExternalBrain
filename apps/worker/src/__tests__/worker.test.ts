@@ -13,6 +13,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { once } from "node:events";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
@@ -155,14 +156,20 @@ guard("the worker process", () => {
   }, 60_000);
 
   afterAll(async () => {
-    worker?.kill("SIGKILL");
+    // Not SIGKILL: `worker` is the tsx wrapper, which cannot forward it, and
+    // the worker underneath would be left running after a filtered or failed run.
+    if (worker && worker.exitCode === null && worker.signalCode === null) {
+      const exited = once(worker, "exit");
+      worker.kill("SIGTERM");
+      await exited;
+    }
     await boss?.stop({ graceful: false });
     llm.close();
     await db.auditLog.deleteMany({ where: { actorUserId: { in: users } } });
     await db.session.deleteMany({ where: { userId: { in: users } } });
     await db.user.deleteMany({ where: { id: { in: users } } });
     await db.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
-  });
+  }, 40_000);
 
   beforeEach(() => {
     calls = 0;
