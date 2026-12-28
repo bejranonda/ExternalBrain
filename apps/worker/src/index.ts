@@ -10,7 +10,7 @@ import { PgBoss, type JobWithMetadata } from "pg-boss";
 import { z } from "zod";
 import {
   kea, autoskill, evolution, envForWorker, getLogger, withRequest, shortId, captureError,
-  runSunsetNotices, sunsetEmailMode,
+  runSunsetNotices, sunsetEmailMode, writeAudit,
 } from "@brain/core";
 import { db } from "@brain/db";
 import { backfillEmbeddings, staleEmbeddingCount } from "./backfill-embeddings.js";
@@ -49,9 +49,10 @@ const DEAD_LETTER_QUEUE = "dlq";
  * expressed in ("50 extractions/day"), which is what the freemium phase
  * needs. See docs/BLUEPRINT.md §11.1.
  *
- * Counted from the AuditLog row each finished extraction writes, not from
- * Session: a session closed again is extracted again, and until 2026-12-28
- * that second LLM call went uncounted (KNOWN_ISSUES §0bf).
+ * Counted from the AuditLog row each extraction writes when it finishes or
+ * finally fails, not from Session: a session closed again is extracted again
+ * and its status overwritten, so until 2026-12-28 the earlier run went
+ * uncounted (KNOWN_ISSUES §0bf).
  */
 const KEA_DAILY_LIMIT = (() => {
   const raw = process.env.MAX_KEA_EXTRACTIONS_PER_DAY;
@@ -306,24 +307,13 @@ async function main(): Promise<void> {
           // after the call is a report, not a limit. Failed attempts count
           // against the budget because they still spent tokens.
           if (KEA_DAILY_LIMIT > 0) {
-            const since = startOfUtcDay();
-            const [finished, failed] = await Promise.all([
-              db.auditLog.count({
-                where: {
-                  actorUserId: data.userId,
-                  action: "kea.extract_session",
-                  createdAt: { gte: since },
-                },
-              }),
-              db.session.count({
-                where: {
-                  userId: data.userId,
-                  extractionAt: { gte: since },
-                  extractionStatus: "failed",
-                },
-              }),
-            ]);
-            const usedToday = finished + failed;
+            const usedToday = await db.auditLog.count({
+              where: {
+                actorUserId: data.userId,
+                action: { in: ["kea.extract_session", "kea.extract_failed"] },
+                createdAt: { gte: startOfUtcDay() },
+              },
+            });
             if (usedToday >= KEA_DAILY_LIMIT) {
               await markExtraction(data.sessionId, "skipped_quota");
               log.warn(
@@ -376,6 +366,13 @@ async function main(): Promise<void> {
           const isFinalAttempt = attempt >= job.retryLimit;
           if (isFinalAttempt) {
             await markExtraction(data.sessionId, "failed", err);
+            await writeAudit({
+              action: "kea.extract_failed",
+              actorUserId: data.userId,
+              targetType: "Session",
+              targetId: data.sessionId,
+              payload: { attempts: attempt + 1 },
+            });
           }
           await captureError(
             log,

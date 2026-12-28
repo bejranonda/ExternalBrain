@@ -3564,9 +3564,13 @@ provider's place. Each claim below was then measured on pg-boss 12.43.
 **The daily limit was wrong too.** `MAX_KEA_EXTRACTIONS_PER_DAY` counted
 *sessions* with an extraction today. A session closed again was extracted
 again, and the second LLM call was not counted, so closing one session
-repeatedly went past the limit. It now counts
-finished runs, from the `kea.extract_session` audit row each one writes,
-plus sessions whose extraction failed.
+repeatedly went past the limit. It now counts audit rows: the
+`kea.extract_session` row every finished run already wrote, and a new
+`kea.extract_failed` row for a run that used up its retries. The first fix
+still read failures from the session's status, which had the same hole twice:
+a session that kept failing counted once, and being skipped replaced
+`failed` with `skipped_quota` and gave the slot back. A row that is only ever
+added cannot be undone by the next close.
 
 **Effect on the hosted trial: none found.** The final dump shows 68
 extractions over 66 sessions. Two sessions ran twice, and no session ended

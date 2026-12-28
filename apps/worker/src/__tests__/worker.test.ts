@@ -22,7 +22,7 @@ import { db } from "@brain/db";
 
 const WORKER = fileURLToPath(new URL("../..", import.meta.url));
 const HOUR = 60 * 60 * 1000;
-const DAILY_LIMIT = 3;
+const DAILY_LIMIT = 4;
 
 const dbReachable = await db.user.count().then(() => true).catch(() => false);
 // CI sets REQUIRE_TEST_DB=1: there a missing database fails this suite
@@ -248,27 +248,29 @@ guard("the worker process", () => {
     for (const s of sessions) expect((await status(s.sessionId)).extractionStatus).toBe("ok");
   });
 
-  it("counts failures and sessions closed again against the user's daily limit", async () => {
+  it("counts every run against the user's daily limit, failed or repeated", async () => {
     const { sessionId: failing, userId } = await newSession();
+    const close = async (sessionId: string) => {
+      await finished("kea.extract", await send("kea.extract", { sessionId, userId }));
+      return (await status(sessionId)).extractionStatus;
+    };
     provider = async () => "refuse";
-    await finished("kea.extract", await send("kea.extract", { sessionId: failing, userId }));
+    expect(await close(failing)).toBe("failed");
+    expect(await close(failing)).toBe("failed");
     provider = async () => "answer";
+    const { sessionId: working } = await newSession({ userId });
+    for (let i = 2; i < DAILY_LIMIT; i++) expect(await close(working)).toBe("ok");
     calls = 0;
 
-    const s = await newSession({ userId });
-    for (let i = 1; i < DAILY_LIMIT; i++) {
-      await finished("kea.extract", await send("kea.extract", s));
-      expect((await status(s.sessionId)).extractionStatus).toBe("ok");
-    }
-    const over = await finished("kea.extract", await send("kea.extract", s));
-    expect(over.state).toBe("completed");
-    expect((await status(s.sessionId)).extractionStatus).toBe("skipped_quota");
+    // Skipping overwrites the session's status, which must not free a slot.
+    expect(await close(failing)).toBe("skipped_quota");
+    expect(await close(working)).toBe("skipped_quota");
+    expect(await close((await newSession({ userId })).sessionId)).toBe("skipped_quota");
+    expect(calls).toBe(0);
 
-    // Being skipped must not free a slot, and the limit is per user.
-    await finished("kea.extract", await send("kea.extract", await newSession({ userId })));
-    expect(calls).toBe(DAILY_LIMIT - 1);
+    // The limit is per user.
     await finished("kea.extract", await send("kea.extract", await newSession()));
-    expect(calls).toBe(DAILY_LIMIT);
+    expect(calls).toBe(1);
   });
 
   it("closes sessions idle for a day and leaves the ones still in use", async () => {
