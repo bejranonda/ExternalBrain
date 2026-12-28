@@ -5,7 +5,7 @@ agent. It records **current state and what is waiting on whom**; the reasoning
 lives in the documents it links. Update it at the end of a working session
 that changes either.
 
-_Last updated: 2026-12-21 · release **v2.25.2** · the hosted trial closed 2026-12-14; its data is deleted 2027-01-13._
+_Last updated: 2026-12-28 · release **v2.25.2** · the hosted trial closed 2026-12-14; its data is deleted 2027-01-13._
 
 ---
 
@@ -35,6 +35,7 @@ Runbook: [`SUNSET.md`](./SUNSET.md).
 | 2026-12-17 ✅ | Claude Code and the TypeScript SDK client checked to show the whole closure sentence. The late-request export (`sunset.sh export`) has a test suite. `purge --print` lists unattached Postgres volumes: 12 old test databases, none holding a real account (#322, `§0bc`) | agent |
 | 2026-12-19 ✅ | Still no replies, draft unsent, closure healthy (both ports 410, daily check green). **Someone still works with Brain configured in Antigravity:** 18 requests on 12-17 evening and 110 on 12-19 (13:50–20:06 UTC), at a person's working rhythm. Each gets the closure sentence; nothing identifies the account (`§0bc`) | agent |
 | 2026-12-21 13:11 UTC ✅ | No replies, draft unsent, closure healthy. No Antigravity request since 12-19 20:06 UTC; 12-20 was a Sunday, so this does not yet show the server was removed. **Dependabot had skipped every package with a newer major:** Sentry sat at 10.51.0 behind 11 advisories. Majors are now ignored by the bot and decided by hand. Sentry 10.78.2 and Vite 7.3.8 were upgraded, so `pnpm audit` is down to the known `effect` finding, and Sentry delivery was checked against a local listener (#324, `§0bd`). The first group PR after the change (#325) carried the stuck openai and redis minors, and Dependabot closed #297. An SDK probe for #325 found that **a stopped Oracle answer was free under the daily cost cap**. Fixed: an abort after the provider call is charged at least the reservation (`§0be`) | agent |
+| 2026-12-28 17:21 UTC ✅ | No replies, draft unsent, closure healthy (both ports 410, daily check green). **Correction: the Antigravity traffic was not a user in need.** At least its last session (12-23 evening) was the operator's own; nothing since then (`§0bc`). #325 and #326 merged. The first test that runs the worker found two defects, both fixed: a session marked `failed` one attempt early, and repeat extractions missing from `MAX_KEA_EXTRACTIONS_PER_DAY`. No trace of harm in the final dump (`§0bf`) | agent |
 | 2026-12-14 → 2027-01-13 | Late data requests reach the closure page's contact, `hello@autobahn.bot`: answer with `./scripts/sunset.sh export <email>` and send the two files to the address the account holds | operator |
 | from 2027-01-13 | `scripts/sunset.sh purge` at a terminal, then the after-purge checklist (`SUNSET.md §6`) — revoke the LLM, Resend and GitHub OAuth keys | operator only |
 
@@ -49,7 +50,7 @@ cancels the timer.
 | Runtime | Node 24 (`node:24-bookworm-slim`) in every image and in CI |
 | Deployed | **Closed since 2026-12-14 12:00 UTC.** The `brain-sunset` closure server answers 410 on the loopback ports the stack used; the `deploy` containers are stopped and their volumes kept until purge. Last running versions: `web` v2.25.2, `mcp-server` and `worker` v2.25.0. `sunset.sh reopen` restarts them. Certificates run to 2027-02-26 (MCP) and 2027-03-05 (web) |
 | Schema | latest migration `20261013190000_email_confirm` — v2.25.0 adds none |
-| Dependencies | **Post-closure batch merged 2026-12-15:** the production group #312 (pg-boss 12.41, Prisma client 7.10.1, Next 16.5.1, React 19.3.1, …), the development group #316 (#295 rebased on #312, with the lockfile held to Dependabot's resolved versions; the Prisma CLI matches the client again) plus dompurify 3.5.1, and vitest 5.1.2 #317 (supersedes #298; `magic-string` held at 1.4.5 because 1.5.0 was hours old). `pnpm audit --prod`: **0 critical, 1 high**. The high is `effect` 3.20.0, pinned by `@prisma/config` 7.10.1 (the Prisma CLI's config loader): not reachable at runtime, since the generated client does not import it and no app code does. cross-spawn stays overridden to 7.1.2. mermaid 12.4.1 (supersedes #296, 2026-12-16) after a browser check of all 5 tutorial diagrams: it also fixes tutorial 04's token lifecycle, which mermaid 11 drew clipped and with a loop missing. Still open: #297 (TypeScript 7.0), **blocked upstream**: typescript-eslint 8.76 supports `typescript <6.1`, and its native-compiler path needs TS 7.1 (RC as of 2026-12-16). Retry when typescript-eslint supports a stable 7.1 (still `<6.1` in 8.76.0 on 2026-12-21, with TypeScript 7.1.2 stable). **2026-12-21:** Sentry 10.78.2 and Vite 7.3.8, by hand. Both had been skipped by Dependabot because each has a newer major. That clears the 11 moderate advisories and the dev-only Vite critical, leaving only `effect`. Dependabot now ignores majors (security updates excepted), so it may close #297; the condition above still holds. Majors waiting for a decision: TypeScript 7, Sentry 11, Vite 8, openai 7, redis 6, `@types/node` 26, `globals` 17, `@anthropic-ai/sdk` 1.x, mermaid 13. **#325** (production group: Anthropic SDK 0.91 → 0.137, openai 6.49, redis 5.12.5, pg-boss 12.43, Next 16.5.3, MCP SDK 1.32.3) behaves identically to `main` in the LLM-path probe, and Sentry still reports on it. **Hold its merge until 2026-12-23 13:00 UTC**: two lock entries are a day old (`cron-parser` 5.11.0, which runs in the worker, and `baseline-browser-mapping` 2.11.46), inside the window GUIDELINES says to wait out. **#326** (development group: `@types/node` 25.9.13, turbo, eslint, typescript-eslint 8.76, Playwright 1.66.1, …) was first opened rewriting `@types/node` `^25` to `^22.20.8` in five workspaces, because the root declared `^22` (`§0bd`). Recreated after #327 with `^25.9.13` everywhere. **Hold its merge until 2026-12-24 03:00 UTC**: `minimatch` 11.0.20 in its lockfile was published 2026-12-21 02:02 UTC. Merge #325 first; Dependabot rebases the other. Read both diffs again before merging Dependabot did not answer `@dependabot rebase` on 12-15 for an hour. **Hand-merging two Dependabot lockfiles re-resolves to the newest patch releases:** pin to the versions Dependabot resolved, then restore the carets (`§0bc`). |
+| Dependencies | **Post-closure batch merged 2026-12-15:** the production group #312 (pg-boss 12.41, Prisma client 7.10.1, Next 16.5.1, React 19.3.1, …), the development group #316 (#295 rebased on #312, with the lockfile held to Dependabot's resolved versions; the Prisma CLI matches the client again) plus dompurify 3.5.1, and vitest 5.1.2 #317 (supersedes #298; `magic-string` held at 1.4.5 because 1.5.0 was hours old). `pnpm audit --prod`: **0 critical, 1 high**. The high is `effect` 3.20.0, pinned by `@prisma/config` 7.10.1 (the Prisma CLI's config loader): not reachable at runtime, since the generated client does not import it and no app code does. cross-spawn stays overridden to 7.1.2. mermaid 12.4.1 (supersedes #296, 2026-12-16) after a browser check of all 5 tutorial diagrams: it also fixes tutorial 04's token lifecycle, which mermaid 11 drew clipped and with a loop missing. Not done: TypeScript 7 (was #297), **blocked upstream**: typescript-eslint 8.76 supports `typescript <6.1`, and its native-compiler path needs TS 7.1 (RC as of 2026-12-16). Retry when typescript-eslint supports a stable 7.1 (still `<6.1` in 8.76.0 on 2026-12-21, with TypeScript 7.1.2 stable). **2026-12-21:** Sentry 10.78.2 and Vite 7.3.8, by hand. Both had been skipped by Dependabot because each has a newer major. That clears the 11 moderate advisories and the dev-only Vite critical, leaving only `effect`. Dependabot now ignores majors (security updates excepted), and closed #297; the condition above still holds. Majors waiting for a decision: TypeScript 7, Sentry 11, Vite 8, openai 7, redis 6, `@types/node` 26, `globals` 17, `@anthropic-ai/sdk` 1.x, mermaid 13. **2026-12-28:** #325 (production group: Anthropic SDK 0.137, openai 6.49, redis 5.12.5, pg-boss 12.43, Next 16.5.3, MCP SDK 1.32.3) and #326 (development group: `@types/node` 25.9.13, turbo, eslint, typescript-eslint 8.77, Playwright 1.66.1) merged; in #326 five fresh releases were held back by a commit on the PR (`§0bf`). `mysql2` and `es-toolkit` overridden for two new high advisories, so `pnpm audit` (dev included) shows only `effect`. typescript-eslint 8.78.0 still requires `typescript <6.1`, so TypeScript 7 stays blocked. **Hand-merging two Dependabot lockfiles re-resolves to the newest patch releases:** pin to the versions Dependabot resolved, then restore the carets (`§0bc`). |
 | CI | 8 checks, all required ones green on `main`. CodeRabbit is advisory (`AGENTS.md`). The jobs pull `pgvector/pgvector:pg16` from Docker Hub anonymously. On 2026-12-16 Docker Hub refused some runners (`429` / "too many failed login attempts"), so jobs failed before any test ran. Read the log before debugging: a re-run some minutes later passed. Docker Hub credentials on the service container (`credentials:` in the workflow, plus two repository secrets) would end this. |
 | Host disk | 64 % used, 27 GB free (2026-12-15), down from 74 % on 12-07 as the other project on the machine cleared its files. No longer pressing. Brain's own images (`deploy-*:rollback-*`) go with the after-purge cleanup; the build cache is shared with that project, so it is not pruned from here. Keep the final dump until purge. |
 
@@ -77,14 +78,18 @@ These cannot be done from the repo:
    - **Activity log:** what happened to the 12-07 12:05 UTC message
      (forwarded, dropped or rejected).
 
-   It matters more since 12-19: someone is still working with Brain in
-   Antigravity (`§0bc`), and that contact is the only way they can reach you.
    Point it at an inbox you read, and look at what already arrived there
-   since 11-13. (Replies to the personal notes come to the operator's
-   Gmail; there are none.) The
-   agent's own Brain token also expired (2026-11-07); a new one is only worth
-   making if this session's learnings should reach a Brain that is deleted
-   on 2027-01-13 (`§0bc`).
+   since 11-13. (Until 12-28 this page called it more urgent because of a
+   user working in Antigravity; that was wrong, see below. Replies to the
+   personal notes come to the operator's Gmail; there are none.)
+   The agent's own Brain token also expired (2026-11-07); a new one is only
+   worth making if this session's learnings should reach a Brain that is
+   deleted on 2027-01-13 (`§0bc`).
+   **Remove `brain` from your MCP clients.** Antigravity still has it
+   configured on your computer and on this host
+   (`~/.gemini/config/mcp_config.json`), and Claude Code has it too
+   (`claude mcp remove brain`). Every start of either asks the closed server
+   and gets a 410.
    **Send the rewritten draft (sunset), or delete it.** It goes to the one
    delivered recipient without a password who holds data (10 knowledge
    items). It was never sent, and its old steps led to a site that closed on
@@ -97,6 +102,9 @@ These cannot be done from the repo:
    lists 12 unattached Postgres volumes under "NOT deleted": test databases
    from April–December, checked on 2026-12-17 to hold no real account
    (`§0bc`). Remove them with `docker volume rm` once you have looked.
+   **Consider turning on Dependabot alerts** (repository Settings → Code
+   security). They are off, so a new advisory shows up only when someone
+   runs `pnpm audit` (`§0bf`).
 1. **Set `SENTRY_DSN`.** Error reporting is wired and verified (a DSN makes
    `web.sentry_init {enabled:true}` appear; compose delivers it to all three
    services), but no Sentry project exists yet. Create one, put the DSN in
@@ -121,8 +129,8 @@ still needs a valid certificate for as long as it is served (`SUNSET.md §6`).
 | Item | Why | Where tracked |
 |---|---|---|
 | Native-speaker pass over the new TH/DE strings | v2.24.0 translated onboarding, tokens, settings and errors with AI-written copy; v2.25.0 adds the sunset banner, notice email, Your data page and closure page | `§1` (i18n row), `§0bc` |
-| How other MCP clients display the closure server's 410 JSON-RPC error | Claude Code and the TypeScript SDK client show the whole sentence (checked 2026-12-17). Antigravity 1.5.31 retried every 5 min for 17 h (12-15 09:25 → 12-16 02:53 UTC), and versions 2.40/2.42 kept arriving on 12-17 and 12-19 as someone worked (none since 12-19 20:06 UTC, checked 12-21 13:11). Whether Antigravity shows the sentence is still unknown, and it is the client the one remaining user has. Matters to a fork that closes its own instance | `§0bc` |
-| Remaining untested surfaces | worker job handlers (inline in `index.ts`'s `main()`; the worker has a runner since 2026-12-17, with one suite for `export:user`); oracle/streaming specs need an LLM key; `/settings/reset-knowledge` and `/admin/*` still English | `§0bb`, `§0ay` |
+| How other MCP clients display the closure server's 410 JSON-RPC error | Claude Code and the TypeScript SDK client show the whole sentence (checked 2026-12-17). Antigravity 1.5.31 retried every 5 min for 17 h (12-15 09:25 → 12-16 02:53 UTC), and versions 2.40/2.42 kept arriving until 12-23 21:51 UTC. Whether Antigravity shows the sentence is still unknown; the operator uses it and can look. Matters to a fork that closes its own instance | `§0bc` |
+| Remaining untested surfaces | worker jobs other than `kea.extract` and the session sweep: `autoskill.run`, `kea.cross_extract`, the evolution jobs, the embeddings backfill, the sunset notices (add them to `worker.test.ts`, which runs the real worker since 2026-12-28); oracle/streaming specs need an LLM key; `/settings/reset-knowledge` and `/admin/*` still English | `§0bf`, `§0bb`, `§0ay` |
 | Per-device sign-out / admin "revoke sessions" | Revocation is per user only | `§0az` |
 
 ## Unattended runs

@@ -3775,3 +3775,45 @@ paid for what the model generated before the abort"). No test checked the
 comment, and in money code that is the gap to look for.
 
 Full instance: `KNOWN_ISSUES.md §0be`.
+
+## 5cs. The library decides what an option means (2026-12-28, after the closure)
+
+The worker's comments explained its pg-boss options carefully: three
+attempts, a key that prevents overlap, a setting not to raise. All three
+explanations were wrong, and the care made them convincing. A reliability
+audit read the comment and certified the behaviour. The rebuild guides
+copied the audit. By then four documents agreed, and none of them had asked
+pg-boss.
+
+TypeScript did not object, because each option was legal; it just did not
+mean what the comment said. Nor did the tests, because they searched the
+source for the option's name. One of them refused `teamSize`, which the
+installed version does not have, so it could never fail for the reason it
+existed.
+
+What settled it was a small script against the real library: send two jobs
+with the same key and count them; fail a job and count the runs. When a
+claim about a dependency carries weight (money, retries, "cannot overlap"),
+measure it once on the installed version, and keep the measurement as a
+test. Then break the code on purpose. The first version of
+the quota test passed with half of the count removed, and only the
+deliberate break showed it.
+
+Full instance: `KNOWN_ISSUES.md §0bf`.
+
+## 5ct. Rule out the operator before inventing a user (2026-12-28, after the closure)
+
+On 12-19 the closure server's log showed Antigravity requests at a working
+person's rhythm. The rhythm was read correctly (`§5cp`), and the conclusion
+drawn from it was "someone still works with Brain". Two updates of the
+handoff then called the unread contact address more urgent for that
+person's sake. Nine days later, one session was matched to the operator, who
+has Brain configured in the same client. The operator was the one person
+known to use it, and was never listed as a candidate.
+
+"A person, not a timer" was measured. "Another person" was assumed, and only
+the assumption changed what the operator was told to do. Before traffic is
+reported as a user's, check it against the people and machines you already
+know: the operator, this host, your own probes.
+
+Full instance: `KNOWN_ISSUES.md §0bc` (correction of 2026-12-28).
