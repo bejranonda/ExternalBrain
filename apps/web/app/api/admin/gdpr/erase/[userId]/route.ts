@@ -1,5 +1,5 @@
 /**
- * POST /api/admin/gdpr/erase/[userId] — soft-erase a user for GDPR compliance.
+ * POST /api/admin/gdpr/erase/[userId] — permanently delete a user.
  *
  * Body: { confirm: true, reason: string }
  *   `confirm` is a required explicit acknowledgement — prevents fat-finger
@@ -7,23 +7,15 @@
  *   `reason` is captured as proof of lawful basis (e.g. "user_request",
  *   "right_to_erasure", "court_order") and stored in the audit log.
  *
- * Soft-erase semantics:
- *   • email  → "erased_<userId>@deleted.local" (anonymised, still unique)
- *   • name   → null
- *   • image  → null
- *   Cascade-delete relations (Knowledge, Sessions, etc.) fire naturally via
- *   Prisma's onDelete:Cascade definitions.
- *
- * Limitations (acknowledged):
- *   The anonymised User row is retained for referential integrity on tables
- *   that don't cascade. Full physical erasure of those rows requires a DBA
- *   pass — see docs/KNOWN_ISSUES.md.
+ * What goes and what stays: `eraseUser` in @brain/core and docs/PRIVACY.md §5.
+ * 409 `last_admin` / `last_owner` when the instance or a shared organization
+ * would be left with nobody in charge.
  */
 import { db } from "@brain/db";
 import { z } from "zod";
 import { authErrorResponse } from "@/lib/brain/auth";
 import { requireAdmin } from "@/lib/brain/admin-auth";
-import { writeAudit } from "@brain/core";
+import { eraseUser, writeAudit } from "@brain/core";
 import { auditIpFrom } from "@/lib/brain/client-ip";
 
 const eraseSchema = z.object({
@@ -60,31 +52,32 @@ export async function POST(
       }
     }
 
-    // Anonymise the User row. Cascade deletes on related tables fire here.
-    await db.user.update({
-      where: { id: userId },
-      data: {
-        email: `erased_${userId}@deleted.local`,
-        name: null,
-        image: null,
-      },
-    });
+    const outcome = await eraseUser(db, userId);
+    if (!outcome.ok) {
+      if (outcome.error === "not_found") {
+        return Response.json({ error: "not_found" }, { status: 404 });
+      }
+      return Response.json(
+        {
+          error: "last_owner",
+          organizations: outcome.organizations,
+          hint: "Other people belong to these organizations. Make one of them an owner first.",
+        },
+        { status: 409 },
+      );
+    }
 
-    void writeAudit({
+    await writeAudit({
       actorUserId: actorId,
       action: "admin.gdpr_erase",
       targetType: "user",
       targetId: userId,
-      payload: { userId, reason: body.reason },
+      payload: { userId, reason: body.reason, deleted: outcome.deleted },
       ip: auditIpFrom(req.headers),
       userAgent: req.headers.get("user-agent") ?? null,
     });
 
-    return Response.json({
-      ok: true,
-      mode: "soft",
-      note: "physical erasure requires a DBA pass per docs/KNOWN_ISSUES.md",
-    });
+    return Response.json({ ok: true, mode: "deleted", deleted: outcome.deleted });
   } catch (err) {
     return authErrorResponse(err);
   }

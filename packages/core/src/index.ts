@@ -146,6 +146,7 @@ export type { TopRuleRow } from "./knowledge-stats.js";
 export { resetKnowledge } from "./knowledge-reset.js";
 export { retireKnowledgeById } from "./knowledge-retire.js";
 export type { KnowledgeSnapshot, RetireOutcome } from "./knowledge-retire.js";
+export { eraseUser, type EraseUserOutcome } from "./erase-user.js";
 export type {
   ResetOpts,
   ResetResult,
