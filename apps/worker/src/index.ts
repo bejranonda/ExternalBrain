@@ -1,11 +1,12 @@
 /**
  * Background worker — runs KEA extraction, autoskill, decay, consolidation.
  *
- * Scheduling via pg-boss. One process handles all job classes; scale
- * horizontally by running additional workers.
+ * Scheduling via pg-boss. One process handles all job classes. Run exactly
+ * one: a second would run cron jobs and extractions side by side (see
+ * "CONCURRENCY IS DELIBERATELY 1" below).
  */
 import { createServer } from "node:http";
-import { PgBoss } from "pg-boss";
+import { PgBoss, type JobWithMetadata } from "pg-boss";
 import { z } from "zod";
 import {
   kea, autoskill, evolution, envForWorker, getLogger, withRequest, shortId, captureError,
@@ -26,15 +27,6 @@ const sessionJobSchema = z.object({
   userId: z.string().min(1),
 });
 type SessionJobData = z.infer<typeof sessionJobSchema>;
-
-/**
- * Retry budget for `kea.extract`. Declared once because two places must
- * agree: the queue is CREATED with it, and the handler READS it to decide
- * which attempt is the last — the one on which a failure is durable enough
- * to stamp `extractionStatus = 'failed'` onto the Session. If they drifted,
- * sessions would be marked failed while retries were still pending.
- */
-const KEA_RETRY_LIMIT = 3;
 
 /** Name of the terminal queue for jobs that exhausted their retries. */
 const DEAD_LETTER_QUEUE = "dlq";
@@ -57,8 +49,9 @@ const DEAD_LETTER_QUEUE = "dlq";
  * expressed in ("50 extractions/day"), which is what the freemium phase
  * needs. See docs/BLUEPRINT.md §11.1.
  *
- * The counter is free: `Session.extractionAt` landed in v2.9.0 for the
- * FAILED_EXTRACTION work, so today's usage is one indexed count away.
+ * Counted from the AuditLog row each finished extraction writes, not from
+ * Session: a session closed again is extracted again, and until 2026-12-28
+ * that second LLM call went uncounted (KNOWN_ISSUES §0bf).
  */
 const KEA_DAILY_LIMIT = (() => {
   const raw = process.env.MAX_KEA_EXTRACTIONS_PER_DAY;
@@ -126,9 +119,8 @@ async function main(): Promise<void> {
   }> = [
     // Per-session work — retry generously with backoff; expire if the
     // run takes more than 10 min so we don't hold up other sessions.
-    // KEA_RETRY_LIMIT is shared with the handler, which needs to know which
-    // attempt is the last one before it marks the Session `failed`.
-    { name: "kea.extract",     retryLimit: KEA_RETRY_LIMIT, retryBackoff: true,  expireInSeconds: 600, deadLetter: DEAD_LETTER_QUEUE },
+    // `retryLimit` counts retries, not attempts: 3 means up to 4 runs.
+    { name: "kea.extract",     retryLimit: 3, retryBackoff: true,  expireInSeconds: 600, deadLetter: DEAD_LETTER_QUEUE },
     { name: "autoskill.run",   retryLimit: 3, retryBackoff: true,  expireInSeconds: 600, deadLetter: DEAD_LETTER_QUEUE },
     // Cross-session KEA (PR #219) — daily fan-out over users. Bumped
     // expireInSeconds because per-user processing involves LLM calls
@@ -277,26 +269,29 @@ async function main(): Promise<void> {
     }
   };
 
-  // `includeMetadata: true` is what promotes the handler's argument from
-  // `Job` to `JobWithMetadata` — `retryCount` lives only on the latter, and
-  // without this the read below is a type error rather than a silent
-  // undefined. (Checked against pg-boss@12's own index.d.ts overloads.)
-  // CONCURRENCY IS DELIBERATELY 1 — do not add `teamSize` to any boss.work()
-  // call below without re-reading this.
+  // `includeMetadata: true` is what puts `retryLimit` on the job, which the
+  // handler reads to tell the last attempt. The job is typed on the parameter
+  // because a type argument on `work<…>()` stops TypeScript inferring the
+  // options, and pg-boss then types the job without its metadata.
+  //
+  // CONCURRENCY IS DELIBERATELY 1 — do not add `localConcurrency` to any
+  // boss.work() call below without re-reading this. (`batchSize` is worse:
+  // every handler takes `[job]`, so the rest of a batch would be completed
+  // without being processed.)
   //
   // pg-boss defaults to one job at a time, and prod's GLM Coding Plan caps
   // concurrent requests at one on lower tiers. Those two facts match BY
   // ACCIDENT, not by design (KNOWN_ISSUES §0aq; staying on the plan is a
-  // settled operator decision as of 2026-08-22). Raising teamSize to "speed
+  // settled operator decision as of 2026-08-22). Raising it to "speed
   // up extraction" therefore buys queued 429s rather than throughput, and the
   // symptom — jobs retrying, the Brain learning slowly — points nowhere near
   // the subscription tier. If throughput ever genuinely needs to rise, the
   // plan has to change first. Pinned by worker-concurrency.test.ts.
 
-  await boss.work<{ sessionId: string; userId: string }>(
+  await boss.work(
     "kea.extract",
     { includeMetadata: true },
-    async ([job]) => {
+    async ([job]: JobWithMetadata[]) => {
       if (!job) return;
       const data = parseSessionJob(job.data, "kea.extract");
       if (!data) return; // malformed — drop without retry
@@ -311,13 +306,24 @@ async function main(): Promise<void> {
           // after the call is a report, not a limit. Failed attempts count
           // against the budget because they still spent tokens.
           if (KEA_DAILY_LIMIT > 0) {
-            const usedToday = await db.session.count({
-              where: {
-                userId: data.userId,
-                extractionAt: { gte: startOfUtcDay() },
-                extractionStatus: { in: ["ok", "failed"] },
-              },
-            });
+            const since = startOfUtcDay();
+            const [finished, failed] = await Promise.all([
+              db.auditLog.count({
+                where: {
+                  actorUserId: data.userId,
+                  action: "kea.extract_session",
+                  createdAt: { gte: since },
+                },
+              }),
+              db.session.count({
+                where: {
+                  userId: data.userId,
+                  extractionAt: { gte: since },
+                  extractionStatus: "failed",
+                },
+              }),
+            ]);
+            const usedToday = finished + failed;
             if (usedToday >= KEA_DAILY_LIMIT) {
               await markExtraction(data.sessionId, "skipped_quota");
               log.warn(
@@ -364,10 +370,10 @@ async function main(): Promise<void> {
           // Only mark `failed` once the retries are actually spent — an
           // earlier attempt may still succeed, and flagging on attempt 1
           // would leave rows reading `failed` that later extracted fine.
-          // pg-boss `retryCount` is 0-indexed; KEA_RETRY_LIMIT is the same
-          // constant the queue is created with, so the two cannot drift.
-          const attempt = job.retryCount ?? 0;
-          const isFinalAttempt = attempt >= KEA_RETRY_LIMIT - 1;
+          // Both numbers come from the job, because a producer may override
+          // the queue's limit. `retryCount` is 0 on the first run.
+          const attempt = job.retryCount;
+          const isFinalAttempt = attempt >= job.retryLimit;
           if (isFinalAttempt) {
             await markExtraction(data.sessionId, "failed", err);
           }
@@ -446,29 +452,27 @@ async function main(): Promise<void> {
 
   // Scheduled jobs (daily/weekly).
   //
-  // Audit WK4 (#103): use singletonKey so a slow run can't get
-  // overlapped by the next cron tick — without it, if a 10-min
-  // backfill takes 12 min, pg-boss enqueues a second job and a
-  // second worker races over the same LIMIT-32 rows, double-spending
-  // embedding API. singletonKey is checked across the active state,
-  // so a long run blocks only its own re-enqueue, not other queues.
-  // The pattern applies to every periodic schedule below.
-  await boss.schedule("evolution.decay",                "0 2 * * *",   {}, { singletonKey: "evolution.decay" });
-  await boss.schedule("evolution.consolidate",          "0 3 * * *",   {}, { singletonKey: "evolution.consolidate" });
-  await boss.schedule("evolution.detect-obsolescence",  "0 4 * * 0",   {}, { singletonKey: "evolution.detect-obsolescence" });
-  await boss.schedule("evolution.health-snapshot",      "0 5 * * 0",   {}, { singletonKey: "evolution.health-snapshot" });
+  // A tick that lands while the previous run is still going waits for it (up
+  // to `expireInSeconds`), because this process works each queue one job at a
+  // time. Nothing else prevents overlap: a second worker would run both.
+  // These schedules used to pass a `singletonKey` for it (audit WK4, #103),
+  // which does nothing by itself on a standard queue (KNOWN_ISSUES §0bf).
+  await boss.schedule("evolution.decay",                "0 2 * * *");
+  await boss.schedule("evolution.consolidate",          "0 3 * * *");
+  await boss.schedule("evolution.detect-obsolescence",  "0 4 * * 0");
+  await boss.schedule("evolution.health-snapshot",      "0 5 * * 0");
   // Cross-session KEA at 6 AM UTC — after the morning evolution sweep
   // so the dedup similarity check sees the latest decay/consolidation
   // state. Daily because cross-session patterns compound from session
   // repetition; less frequent runs would miss short-term reflex changes.
-  await boss.schedule("kea.cross_extract",              "0 6 * * *",   {}, { singletonKey: "kea.cross_extract" });
+  await boss.schedule("kea.cross_extract",              "0 6 * * *");
   // Session sweeper at 7 AM UTC — after cross-session KEA so an
   // abandoned session that was about to be processed today still gets
   // its KEA pass first (if it had outcome data). The sweeper closes
   // outcome=abandoned which doesn't trigger KEA, so order matters.
-  await boss.schedule("session.sweep_abandoned",        "0 7 * * *",   {}, { singletonKey: "session.sweep_abandoned" });
-  await boss.schedule("embeddings.backfill",            "*/10 * * * *",{}, { singletonKey: "embeddings.backfill" });
-  await boss.schedule("service.sunset_notices",         "5 * * * *",   {}, { singletonKey: "service.sunset_notices" });
+  await boss.schedule("session.sweep_abandoned",        "0 7 * * *");
+  await boss.schedule("embeddings.backfill",            "*/10 * * * *");
+  await boss.schedule("service.sunset_notices",         "5 * * * *");
 
   /**
    * Wrap a maintenance handler so a failure is *visible*.
@@ -554,7 +558,7 @@ async function main(): Promise<void> {
   // Run once at boot as well, so switching SERVICE_SUNSET_EMAILS to `send`
   // and restarting the worker delivers the announcement now, not at :05.
   if (process.env.SERVICE_SUNSET_AT?.trim() && sunsetEmailMode() !== "off") {
-    await boss.send("service.sunset_notices", {}, { singletonKey: "service.sunset_notices" });
+    await boss.send("service.sunset_notices");
   }
 
   // Cross-session KEA (PR #219). Daily fan-out via kea.runCrossExtractDaily.

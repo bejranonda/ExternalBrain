@@ -372,7 +372,7 @@ model Session {
   /// skipped_quota = the user's daily extraction quota was already spent
   ///                 (MAX_KEA_EXTRACTIONS_PER_DAY); no LLM call was made
   ///
-  /// Before this existed, a session whose extraction failed three times still
+  /// Before this existed, a session whose extraction failed for good still
   /// read `outcome: "success"` with no knowledge extracted — so the dashboard
   /// counted it as productive and the flywheel metric counted a session that
   /// taught nothing. (Pre-release audit P3-R3, KNOWN_ISSUES §0q.)
